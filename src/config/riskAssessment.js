@@ -101,13 +101,23 @@ export function scoreLightning(raceHourlyData) {
         score = Math.max(score, 20 + rainHoursList.length * 4);
     }
 
+    // CAPE and lifted index measure instability, not whether storms will form. On their own they
+    // are not "high confidence that a storm will affect the venue" (NICA matrix YELLOW), so they
+    // only count when the forecast also shows a storm signal: a thunderstorm or rain hour, or a
+    // precip probability at or above STORM_SIGNAL_PRECIP_PROB. The 40% cutoff is a dashboard heuristic.
+    const STORM_SIGNAL_PRECIP_PROB = 40;
+    const stormSignal = thunderstormHoursList.length > 0 || rainHoursList.length > 0 ||
+        maxPrecipProb >= STORM_SIGNAL_PRECIP_PROB;
+
     // CAPE-based scoring (heuristic supporting signal)
     const capeValues = raceHourlyData.map(h => h.cape).filter(v => v != null);
     if (capeValues.length > 0) {
         const capeMax = Math.max(...capeValues);
         details.capeMax = Math.round(capeMax);
 
-        if (capeMax > CAPE_THRESHOLDS.HIGH) {
+        if (!stormSignal) {
+            // Instability with no storm signal: recorded in details, not scored
+        } else if (capeMax > CAPE_THRESHOLDS.HIGH) {
             score = Math.max(score, 50);
         } else if (capeMax > CAPE_THRESHOLDS.MODERATE) {
             score = Math.max(score, 25);
@@ -120,7 +130,7 @@ export function scoreLightning(raceHourlyData) {
         const liMin = Math.min(...liValues);
         details.liftedIndexMin = Math.round(liMin);
 
-        if (liMin < -3) {
+        if (stormSignal && liMin < -3) {
             score += 10;
         }
     }
