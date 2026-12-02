@@ -90,43 +90,48 @@ export const AQI_THRESHOLDS = {
     ORANGE_MAX: 150
 };
 
-// NICA recommended actions per category and risk level
+// Actions per category and risk level. Wording follows the NICA "Weather Reference &
+// Assessment Process for NICA Coaches & Staff" matrix, the NICA "Inclement Weather
+// Training" (lightning) and the Florida weather policy. Where those documents give no
+// action, the text defers to league staff.
 export const NICA_ACTIONS = {
     heat: {
-        GREEN: 'Standard hydration practices',
-        YELLOW: 'Max activity: 2 hours. Increase hydration stations.',
-        ORANGE: 'Max activity: 1 hour. Mandatory cool-down breaks.',
-        RED: 'Cancel outdoor activity'
+        GREEN: 'Heat index remains below 95F',
+        YELLOW: 'Maximum activity time of 2 hours',
+        ORANGE: 'Maximum activity time of 1 hour',
+        RED: 'Activity is canceled or delayed until heat index drops below 105F'
     },
     lightning: {
-        GREEN: 'No restrictions',
-        YELLOW: 'Monitor radar closely',
-        ORANGE: 'Prepare for activity stoppage',
-        RED: 'Stop activity. 30-min wait after last strike.'
+        GREEN: 'No thunderstorms are expected',
+        YELLOW: 'Communicate with your team to adjust as needed if lightning is detected',
+        ORANGE: 'If lightning is detected within 10 miles: trails are evacuated, attendees seek shelter',
+        RED: 'Activity canceled at the discretion of leadership'
     },
     wind: {
-        GREEN: 'No restrictions',
-        YELLOW: 'Monitor conditions',
-        ORANGE: 'Course modifications may be needed',
-        RED: 'Cancel or delay'
+        GREEN: 'No wind hazards',
+        YELLOW: 'Course marshals monitor venue conditions',
+        ORANGE: 'Activity paused and restarted based on the time winds diminish. Trails are evacuated',
+        RED: 'Activity is canceled'
     },
     heavyRain: {
-        GREEN: 'No restrictions',
-        YELLOW: 'Monitor trail conditions',
-        ORANGE: 'Evacuate trails. Seek shelter.',
-        RED: 'Cancel activity'
+        GREEN: 'No rain expected',
+        YELLOW: 'Communicate with your team to adjust as needed if heavy rain is detected',
+        ORANGE: 'Trails are evacuated',
+        RED: 'Activity is canceled at the discretion of leadership'
     },
     aqi: {
-        GREEN: 'No restrictions',
-        YELLOW: 'Sensitive individuals may limit exertion',
-        ORANGE: 'Competitive events canceled. Non-competitive reduced.',
-        RED: 'All outdoor activity canceled'
+        GREEN: 'Air Quality Index is Good',
+        YELLOW: 'Check in with individuals who have higher air quality sensitivity',
+        ORANGE: 'Competitive activities canceled. Non-competitive activity duration and intensity reduced.',
+        RED: 'Activity is canceled'
     },
+    // Not an hourly NICA category. Florida policy: the league may change courses for wet
+    // weather, and the land managers decide whether the course would be damaged.
     trailDamage: {
-        GREEN: 'Trails in good condition',
-        YELLOW: 'Monitor trail conditions',
-        ORANGE: 'Course modifications likely needed',
-        RED: 'Trails unsafe — cancel or relocate'
+        GREEN: 'No rain accumulation concern',
+        YELLOW: 'Communicate with your team to adjust as needed if rain accumulation is detected',
+        ORANGE: 'League may change courses for wet weather',
+        RED: 'Land manager trail check advised'
     }
 };
 
@@ -234,7 +239,7 @@ export const UV_THRESHOLDS = [
 
 // Lightning monitor configuration
 export const LIGHTNING_MONITOR = {
-    ACTIVATION_DAYS: 1,            // Connect WS when race ≤1 day away
+    ACTIVATION_DAYS: 1,            // Connect WS from 1 day before the event through its last day
     DANGER_RADIUS_MILES: 10,       // NICA stop-activity threshold
     WATCH_RADIUS_MILES: 30,        // Secondary approaching-storm ring
     NICA_CLEAR_MINUTES: 30,        // Wait time after last strike

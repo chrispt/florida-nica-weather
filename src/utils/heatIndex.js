@@ -64,7 +64,7 @@ export function getHeatIndexCategory(heatIndexF) {
             level: 'red',
             label: 'Extreme',
             color: 'var(--heat-red, var(--risk-red))',
-            recommendation: 'Cancel outdoor activity. Heat Index exceeds safe limits for athletic competition.',
+            recommendation: 'Activity is canceled or delayed until heat index drops below 105F.',
             nicaAction: NICA_ACTIONS.heat.RED
         };
     }
@@ -139,7 +139,7 @@ export function getWBGTCategory(wbgtF) {
             level: 'red',
             label: 'Extreme Caution',
             color: 'var(--heat-red, var(--risk-red))',
-            recommendation: 'Consider cancellation or significant course modifications.'
+            recommendation: 'Maximum activity time of 1 hour (heat index 100-105F).'
         };
     }
     if (wbgtF > WBGT_THRESHOLDS.YELLOW_MAX_F) {
