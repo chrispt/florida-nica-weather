@@ -117,3 +117,30 @@ export function shouldNotify(transition, prefs) {
     const transType = `to${transition.to.charAt(0) + transition.to.slice(1).toLowerCase()}`;
     return prefs.transitions.includes(transType);
 }
+
+/**
+ * Ops alert for a strike within 10 miles that starts or resets the 30-minute clock.
+ * Sent only when the user has turned notifications on and the browser has granted
+ * permission. Never prompts for permission itself.
+ * Wording is an ops alert for league staff. The 30-minute wait and the reset on each new
+ * strike are from NICA Inclement Weather Training.
+ * @param {string} raceName
+ * @param {{raceId: number|string, distanceMiles: number, clock: string, kind: 'start'|'reset'}} info
+ */
+export function sendLightningNotification(raceName, info) {
+    const prefs = store.get('notificationPrefs');
+    if (!prefs?.enabled) return false;
+    if (!('Notification' in window) || Notification.permission !== 'granted') return false;
+
+    try {
+        new Notification(`${raceName}: lightning within 10 mi`, {
+            body: `Lightning ${info.distanceMiles} mi from venue at ${info.clock}. 30-min clock ${info.kind === 'reset' ? 'reset' : 'started'}.`,
+            tag: `lightning-${info.raceId}`,
+            renotify: true,
+            requireInteraction: true
+        });
+        return true;
+    } catch (e) {
+        return false;
+    }
+}

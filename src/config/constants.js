@@ -316,5 +316,32 @@ export const STORAGE_KEYS = {
     NOTIFICATION_PREFS: 'nicaWeather_notifPrefs',
     PREVIOUS_RISK_LEVELS: 'nicaWeather_prevRiskLevels',
     EVENTS_VIEW: 'nicaWeather_eventsView',
-    CLIMATE_NORMALS: 'nicaWeather_climateNormals_v1'
+    CLIMATE_NORMALS: 'nicaWeather_climateNormals_v1',
+    RACE_DAY_MUTE: 'nicaWeather_raceDayMute',
+    WEATHER_SNAPSHOT: 'nicaWeather_lastGoodSnapshot_v1'
+};
+
+// Race-day lightning panel. The 30-minute wait and the 10-mile radius are official
+// (LIGHTNING_MONITOR above, NICA Inclement Weather Training). Everything below is a
+// dashboard estimate, not NICA or Florida policy.
+export const RACE_DAY_LIGHTNING = {
+    // How long the "awaiting league decision" state stays visible after the last strike
+    // within 10 miles before the panel returns to the calm state. Dashboard estimate.
+    AWAIT_DISPLAY_MINUTES: 60,
+    // Minimum gap between sound/notification alerts during a strike burst. Every new strike
+    // still resets the clock on screen. Dashboard estimate.
+    ALERT_MIN_GAP_SECONDS: 60,
+    // How long the feed may be down (or still connecting) before the panel says it is
+    // disconnected. Dashboard estimate.
+    FEED_DISCONNECT_GRACE_SECONDS: 30,
+    // Hours of upcoming event hours listed in the panel. Dashboard choice.
+    NEXT_HOURS: 3
+};
+
+// Data staleness. All thresholds are dashboard estimates (not NICA or Florida policy).
+export const DATA_STALENESS = {
+    STALE_REFRESH_MULTIPLE: 2,          // stale once data is 2x the current refresh interval old
+    VERY_STALE_EVENT_DAY_MINUTES: 60,   // very stale: over 60 min old on an event day
+    VERY_STALE_OTHER_HOURS: 6,          // very stale: over 6 hours old otherwise
+    SNAPSHOT_MAX_AGE_HOURS: 48          // a saved snapshot older than this is discarded
 };

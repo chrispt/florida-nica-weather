@@ -24,7 +24,7 @@ const initialState = {
     // Air quality data keyed by race ID: { [raceId]: [{time, aqi}] }
     aqiData: {},
 
-    // Real-time lightning strikes keyed by race ID: { [raceId]: { strikes[], dangerCount, watchCount, closestStrike, lastStrikeTime, wsConnected } }
+    // Real-time lightning strikes keyed by race ID: { [raceId]: { strikes[], dangerCount, watchCount, closestStrike, lastStrikeTime, lastDangerStrikeTime (last strike within 10 mi), wsConnected, feedDownSince } }
     lightningStrikes: {},
 
     // Previous risk levels for notification transitions: { [raceId]: 'GREEN'|'YELLOW'|'ORANGE'|'RED' }
@@ -32,6 +32,9 @@ const initialState = {
 
     // Notification preferences: { enabled, transitions: [...] }
     notificationPrefs: { enabled: false, transitions: ['toRed', 'toOrange', 'toYellow', 'toGreen'] },
+
+    // When each race's weather last loaded successfully: { [raceId]: Date }. Drives staleness.
+    weatherFetchTimes: {},
 
     // Timing
     lastFetchTime: null,

@@ -2491,13 +2491,23 @@
 }
 
 .lightning-monitor--clear {
-    border-color: var(--risk-green);
-    box-shadow: 0 0 12px rgba(74, 222, 128, 0.15);
+    /* Awaiting league decision after the 30 minutes. Not green: this is never an all clear. */
+    border-color: var(--risk-orange);
+    box-shadow: 0 0 12px rgba(234, 88, 12, 0.15);
 }
 
 .lightning-monitor--disconnected {
-    border-color: var(--color-text-muted);
-    opacity: 0.7;
+    border-color: var(--risk-red);
+}
+
+.lightning-monitor__feed-down {
+    margin-bottom: var(--space-sm);
+    padding: var(--space-sm);
+    font-size: 0.9rem;
+    font-weight: 700;
+    color: var(--risk-red);
+    background: var(--risk-red-bg);
+    border-left: 5px solid var(--risk-red);
 }
 
 @keyframes lightning-pulse {
@@ -2534,7 +2544,7 @@
 }
 
 .lightning-monitor--clear .lightning-monitor__status {
-    color: var(--risk-green);
+    color: var(--risk-orange);
 }
 
 .lightning-monitor__beta-badge {
@@ -2690,7 +2700,7 @@
 
 .lightning-monitor__clear-msg {
     font-size: 0.8rem;
-    color: var(--risk-green);
+    color: var(--risk-orange);
     font-weight: 600;
 }
 
@@ -2784,4 +2794,202 @@
     border-radius: 6px;
     background: var(--risk-red);
     color: #fff;
+}
+
+
+/* ==================== RACE-DAY PANEL ==================== */
+
+.race-day {
+    margin-bottom: var(--space-md);
+    padding: var(--space-md);
+    background: var(--color-bg-widget);
+    border: 2px solid var(--color-border);
+    border-radius: var(--radius-lg);
+}
+.race-day__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-sm);
+    margin-bottom: var(--space-sm);
+}
+.race-day__title {
+    font-size: 0.8rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--color-text);
+}
+.race-day__mute {
+    font: inherit;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--color-text);
+    background: var(--color-bg-elevated);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    padding: var(--space-xs) var(--space-sm);
+    min-height: 36px;
+    cursor: pointer;
+}
+.race-day__mute[aria-pressed="true"] { color: var(--color-text-secondary); text-decoration: line-through; }
+
+.rdp-lightning {
+    padding: var(--space-md);
+    border: 3px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-bg-elevated);
+    margin-bottom: var(--space-md);
+}
+.rdp-lightning__head {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    font-size: 1rem;
+    font-weight: 800;
+    letter-spacing: 0.02em;
+    margin-bottom: var(--space-xs);
+}
+.rdp-lightning__big {
+    font-size: 1.35rem;
+    line-height: 1.35;
+    font-weight: 700;
+    color: var(--color-text);
+}
+.rdp-lightning__sub {
+    margin-top: var(--space-xs);
+    font-size: 0.85rem;
+    color: var(--color-text-secondary);
+}
+.rdp-lightning__action {
+    margin-top: var(--space-sm);
+    padding: var(--space-sm);
+    font-size: 0.95rem;
+    font-weight: 700;
+    color: var(--color-text);
+    border-left: 5px solid var(--risk-orange);
+    background: var(--risk-orange-bg);
+}
+.rdp-timer {
+    display: inline-block;
+    font-size: 2.4rem;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.1;
+    color: var(--risk-orange);
+}
+/* Live lightning is ORANGE (NICA matrix); icon and text carry the meaning too */
+.rdp-lightning--countdown {
+    border-color: var(--risk-orange);
+    background: var(--risk-orange-bg);
+}
+.rdp-lightning--countdown .rdp-lightning__head { color: var(--risk-orange); }
+.rdp-lightning--awaiting {
+    border-color: var(--risk-orange);
+    border-style: dashed;
+}
+.rdp-lightning--awaiting .rdp-lightning__head { color: var(--risk-orange); }
+.rdp-lightning--disconnected {
+    border-color: var(--risk-red);
+    background: var(--risk-red-bg);
+}
+.rdp-lightning--disconnected .rdp-lightning__head,
+.rdp-feed-warn { color: var(--risk-red); }
+.rdp-lightning--calm .rdp-lightning__head { color: var(--color-text); font-size: 0.95rem; }
+.rdp-lightning--connecting { border-style: dashed; }
+.rdp-feed-warn {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    margin-top: var(--space-sm);
+    font-size: 0.9rem;
+    font-weight: 700;
+}
+.rdp-icon { flex: none; }
+
+.rdp-section { margin-bottom: var(--space-md); }
+.rdp-section__title {
+    font-size: 0.65rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--color-text-secondary);
+    margin-bottom: var(--space-xs);
+}
+.rdp-empty { font-size: 0.8rem; color: var(--color-text-muted); }
+.rdp-fineprint { font-size: 0.7rem; color: var(--color-text-muted); margin-top: var(--space-xs); }
+.rdp-reminder { margin-top: 0; }
+.rdp-dayline { font-size: 0.85rem; margin-bottom: var(--space-xs); }
+.rdp-level-icon { vertical-align: -2px; margin-right: 4px; }
+.rdp-lvl--GREEN, .rdp-hour--GREEN .rdp-hour__level, .rdp-alert--GREEN .rdp-alert__level { color: var(--risk-green); }
+.rdp-lvl--YELLOW, .rdp-hour--YELLOW .rdp-hour__level, .rdp-alert--YELLOW .rdp-alert__level { color: var(--risk-yellow); }
+.rdp-lvl--ORANGE, .rdp-hour--ORANGE .rdp-hour__level, .rdp-alert--ORANGE .rdp-alert__level { color: var(--risk-orange); }
+.rdp-lvl--RED, .rdp-hour--RED .rdp-hour__level, .rdp-alert--RED .rdp-alert__level { color: var(--risk-red); }
+
+.rdp-hours, .rdp-alert-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-xs) var(--space-sm);
+}
+.rdp-hour, .rdp-alert {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-xs) var(--space-sm);
+    padding: var(--space-xs) var(--space-sm);
+    font-size: 0.8rem;
+    background: var(--color-bg-elevated);
+    border: 1px solid var(--color-border);
+    border-left-width: 4px;
+    border-radius: var(--radius-sm);
+}
+.rdp-hour--YELLOW, .rdp-alert--YELLOW { border-left-color: var(--risk-yellow); }
+.rdp-hour--ORANGE, .rdp-alert--ORANGE { border-left-color: var(--risk-orange); }
+.rdp-hour--RED, .rdp-alert--RED { border-left-color: var(--risk-red); }
+.rdp-hour--GREEN { border-left-color: var(--risk-green); }
+.rdp-hour__time, .rdp-alert__event { font-weight: 700; }
+.rdp-hour__level, .rdp-alert__level { font-weight: 700; font-size: 0.75rem; }
+.rdp-hour__driver, .rdp-alert__until { color: var(--color-text-secondary); }
+.rdp-alert-list { flex-direction: column; }
+
+/* ==================== STALE DATA ==================== */
+
+.stale-banner {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-sm);
+    margin-bottom: var(--space-md);
+    padding: var(--space-sm) var(--space-md);
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--color-text);
+    background: var(--color-bg-elevated);
+    border: 2px solid var(--color-text-muted);
+    border-left-width: 6px;
+    border-radius: var(--radius-sm);
+}
+.stale-banner--veryStale {
+    font-size: 1rem;
+    font-weight: 800;
+    color: var(--risk-red);
+    background: var(--risk-red-bg);
+    border-color: var(--risk-red);
+}
+.stale-banner__icon { flex: none; margin-top: 2px; }
+
+/* Stale data is greyed: the weather-derived levels, not the live lightning countdown */
+.data-stale #risk-banner,
+.data-stale #attention-strip,
+.data-stale .rdp__weather {
+    opacity: 0.6;
+    filter: grayscale(0.7);
+}
+.data-very-stale #risk-banner,
+.data-very-stale #attention-strip,
+.data-very-stale .rdp__weather {
+    opacity: 0.4;
+    filter: grayscale(1);
 }

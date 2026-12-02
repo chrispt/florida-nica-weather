@@ -10,7 +10,9 @@ import { getEventDates, getEventDayWindow } from '../utils/dateUtils.js';
  * Fetch active NWS alerts for a lat/lon point
  * @param {number} lat
  * @param {number} lon
- * @returns {Promise<{alerts: Array, fetchedAt: Date}>}
+ * @returns {Promise<{alerts: Array, fetchedAt: Date, failed?: boolean}>} failed is true when
+ *   the request did not succeed, so callers can keep the last good alerts instead of
+ *   treating the empty list as "no alerts"
  */
 export async function fetchNWSAlerts(lat, lon) {
     const url = `${NWS_ALERTS_BASE}?point=${lat.toFixed(4)},${lon.toFixed(4)}&status=actual&message_type=alert`;
@@ -26,7 +28,7 @@ export async function fetchNWSAlerts(lat, lon) {
 
         if (!response.ok) {
             console.warn(`NWS Alerts API error: ${response.status}`);
-            return { alerts: [], fetchedAt: new Date() };
+            return { alerts: [], fetchedAt: new Date(), failed: true };
         }
 
         const data = await response.json();
@@ -35,7 +37,7 @@ export async function fetchNWSAlerts(lat, lon) {
         return { alerts, fetchedAt: new Date() };
     } catch (error) {
         console.warn('NWS Alerts fetch failed:', error.message);
-        return { alerts: [], fetchedAt: new Date() };
+        return { alerts: [], fetchedAt: new Date(), failed: true };
     }
 }
 

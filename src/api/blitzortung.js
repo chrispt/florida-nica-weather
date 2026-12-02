@@ -18,6 +18,12 @@ let reconnectAttempts = 0;
 let reconnectTimer = null;
 let intentionalClose = false;
 
+const EMPTY_STRIKE_DATA = {
+    strikes: [], recentStrikes: [], dangerCount: 0, watchCount: 0, closestStrike: null,
+    lastStrikeTime: null, lastDangerStrike: null, lastDangerStrikeTime: null,
+    wsConnected: false, feedDownSince: null
+};
+
 /**
  * Start monitoring lightning for a given race venue
  */
@@ -29,6 +35,9 @@ export function startLightningMonitor(race) {
     intentionalClose = false;
     reconnectAttempts = 0;
 
+    // Record the feed as "not connected yet" right away, so a socket that never opens
+    // shows as disconnected after the grace period instead of as no data at all.
+    updateStoreConnectionStatus(false);
     connect();
 
     // Prune expired strikes every 30s
@@ -164,11 +173,14 @@ function processStrike(data) {
 function addStrikeToStore(strike) {
     const raceId = currentRace.id;
     const allStrikes = { ...(store.get('lightningStrikes') || {}) };
-    const existing = allStrikes[raceId] || { strikes: [], dangerCount: 0, watchCount: 0, closestStrike: null, lastStrikeTime: null, wsConnected: true };
+    const existing = allStrikes[raceId] || EMPTY_STRIKE_DATA;
 
-    const strikes = [...existing.strikes, strike];
+    // recentStrikes keeps the full recent window (STRIKE_TTL_MINUTES) so the last strike
+    // within 10 miles survives past the shorter danger-zone TTL
+    const strikes = [...(existing.recentStrikes || existing.strikes), strike];
     const updated = recomputeStrikeStats(strikes);
     updated.wsConnected = isMonitorActive();
+    updated.feedDownSince = updated.wsConnected ? null : existing.feedDownSince;
 
     allStrikes[raceId] = updated;
     store.set('lightningStrikes', allStrikes);
@@ -188,6 +200,14 @@ function recomputeStrikeStats(strikes) {
     const dangerStrikes = validStrikes.filter(s => s.zone === 'danger');
     const watchStrikes = validStrikes.filter(s => s.zone === 'watch');
 
+    // Everything inside the full TTL, any zone. Kept so the last strike within 10 miles
+    // (and the last strike within 30 miles) stays known after the danger-zone TTL.
+    const recentStrikes = strikes.filter(s => s.time >= watchCutoff);
+    let lastDangerStrike = null;
+    for (const s of recentStrikes) {
+        if (s.zone === 'danger' && (!lastDangerStrike || s.time > lastDangerStrike.time)) lastDangerStrike = s;
+    }
+
     let closestStrike = null;
     let lastStrikeTime = null;
 
@@ -205,7 +225,12 @@ function recomputeStrikeStats(strikes) {
         dangerCount: dangerStrikes.length,
         watchCount: watchStrikes.length,
         closestStrike,
-        lastStrikeTime
+        lastStrikeTime,
+        recentStrikes,
+        // Most recent strike within 10 miles of the venue (NICA lightning distance). The
+        // 30-minute wait runs from this strike, not from strikes in the 30-mile ring.
+        lastDangerStrike,
+        lastDangerStrikeTime: lastDangerStrike ? lastDangerStrike.time : null
     };
 }
 
@@ -215,13 +240,15 @@ function pruneExpiredStrikes() {
     const raceId = currentRace.id;
     const allStrikes = store.get('lightningStrikes') || {};
     const existing = allStrikes[raceId];
-    if (!existing || existing.strikes.length === 0) return;
+    const recent = existing?.recentStrikes || existing?.strikes;
+    if (!existing || !recent || recent.length === 0) return;
 
-    const updated = recomputeStrikeStats(existing.strikes);
+    const updated = recomputeStrikeStats(recent);
     updated.wsConnected = isMonitorActive();
+    updated.feedDownSince = updated.wsConnected ? null : existing.feedDownSince;
 
     // Only update store if strikes were actually pruned
-    if (updated.strikes.length !== existing.strikes.length) {
+    if (updated.recentStrikes.length !== recent.length || updated.strikes.length !== existing.strikes.length) {
         store.set('lightningStrikes', { ...allStrikes, [raceId]: updated });
     }
 }
@@ -230,8 +257,11 @@ function updateStoreConnectionStatus(connected) {
     if (!currentRace) return;
     const raceId = currentRace.id;
     const allStrikes = { ...(store.get('lightningStrikes') || {}) };
-    const existing = allStrikes[raceId] || { strikes: [], dangerCount: 0, watchCount: 0, closestStrike: null, lastStrikeTime: null, wsConnected: false };
-    allStrikes[raceId] = { ...existing, wsConnected: connected };
+    const existing = allStrikes[raceId] || EMPTY_STRIKE_DATA;
+    // feedDownSince: when the feed was last known to be down, null while connected.
+    // The race-day panel uses it to tell "connecting" from "disconnected".
+    const feedDownSince = connected ? null : (existing.feedDownSince || new Date());
+    allStrikes[raceId] = { ...existing, wsConnected: connected, feedDownSince };
     store.set('lightningStrikes', allStrikes);
 }
 

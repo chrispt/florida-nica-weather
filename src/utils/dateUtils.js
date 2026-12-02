@@ -25,6 +25,12 @@ export function getLocalDateStr(now = new Date()) {
     return dateFormatter.format(now);
 }
 
+/** Current clock hour (0-23) in Eastern time. */
+export function getEasternHour(now = new Date()) {
+    const p = partsFormatter.formatToParts(now).find(x => x.type === 'hour');
+    return Number(p.value) % 24;
+}
+
 /**
  * Calendar date (YYYY-MM-DD) of an hourly forecast timestamp.
  * Open-Meteo returns venue wall-clock times with no offset, which the browser parses as

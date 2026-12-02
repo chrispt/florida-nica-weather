@@ -47,6 +47,17 @@ No test framework, linter, or formatter is configured.
 
 `src/ui/attentionStrip.js` renders into `#attention-strip` at the top of the page: upcoming or active events that are YELLOW or worse, or have an NWS alert during event hours, sorted worst first then by date. Clicking one selects that event. Shows a single quiet line when nothing qualifies.
 
+### Race-day mode and stale data
+
+Audience is the league crew only, so UI text is operational status and staff actions, not rider-facing advice.
+
+- **Race-day panel** (`src/ui/raceDayPanel.js`, container `#race-day-panel`, pure logic in `src/utils/raceDayLogic.js`): mounted only when the selected event is happening today (Eastern date). Shows the lightning status with the 30-minute countdown (runs from the last strike within 10 miles, `lastDangerStrike` in the lightning store; each new strike resets it), NWS alerts during event hours with their NICA level, the next 3 event hours, and the venue-vs-Pit-area distance reminder. Strike alert sound (WebAudio, only after a user gesture, mute persisted under `RACE_DAY_MUTE`) and a browser notification fire on a strike that starts or resets the clock.
+- **All-clear wording rule:** the dashboard never declares an all clear and never says racing may resume. After 30 minutes it shows "Awaiting league all-clear" (league director and core staff confer, per Florida policy and the NICA lightning PSA). The league decides. This applies to the lightning monitor widget too.
+- **Feed health:** a disconnected or never-connected lightning feed shows "Lightning feed disconnected: no live strike data. Use another lightning source." A silent feed must never read as "no lightning".
+- **Staleness (all dashboard estimates, `DATA_STALENESS` and `RACE_DAY_LIGHTNING` in constants.js):** stale at 2x the current refresh interval, very stale over 60 min on an event day or over 6 hours otherwise. Stale greys the risk banner, attention strip and the panel's weather sections, and shows a banner. Re-evaluated on the existing 30-second ticker in main.js. A failed refresh keeps the last good data (`lastFetchTime` and `weatherFetchTimes` move only on a successful weather fetch; a failed NWS request keeps the last alerts).
+- **Last good snapshot:** the active event plus upcoming events inside the forecast window are saved to localStorage under `STORAGE_KEYS.WEATHER_SNAPSHOT` (`nicaWeather_lastGoodSnapshot_v1`) after each successful fetch, and restored on load (risk is recomputed, dates are rehydrated, entries older than 48 hours are dropped). Live lightning strikes are not saved. No service worker.
+- The other new numbers (60-minute awaiting display, 60-second alert throttle, 30-second feed grace) are dashboard estimates, labeled in constants.js.
+
 ### Weather rules and sources
 
 Official sources (every threshold, level and action must come from one of these):

@@ -9,7 +9,7 @@ import { fetchNWSAlerts, filterAlertsForRaceWindow } from './api/nwsAlerts.js';
 import { fetchClimatePrecipNormal } from './api/openMeteoClimate.js';
 import { fetchAirQuality } from './api/openMeteoAirQuality.js';
 import { assessRaceRisk } from './config/riskAssessment.js';
-import { findNextRace, isRaceDay, getRemainingRaces, isEventActiveOrWithin } from './utils/dateUtils.js';
+import { findNextRace, isRaceDay, isRaceDayForRace, getRemainingRaces, isEventActiveOrWithin } from './utils/dateUtils.js';
 import { formatRelativeTime } from './utils/formatting.js';
 import { renderHero, destroyHero } from './ui/heroView.js';
 import { renderRiskBanner } from './ui/riskBanner.js';
@@ -29,7 +29,13 @@ import {
     sendRiskNotification, shouldNotify,
     getPreviousRiskLevels, savePreviousRiskLevels
 } from './notifications/notificationManager.js';
-import { REFRESH_INTERVAL_NORMAL, REFRESH_INTERVAL_RACEDAY, NOWCAST_PROXIMITY_DAYS, LIGHTNING_MONITOR } from './config/constants.js';
+import { REFRESH_INTERVAL_NORMAL, REFRESH_INTERVAL_RACEDAY, NOWCAST_PROXIMITY_DAYS, LIGHTNING_MONITOR, STORAGE_KEYS } from './config/constants.js';
+import {
+    getStaleness, formatDataAge, getOldestFetch,
+    selectSnapshotRaceIds, buildSnapshot, serializeSnapshot, parseSnapshot
+} from './utils/raceDayLogic.js';
+import { renderRaceDayPanel, alertOnNewStrike } from './ui/raceDayPanel.js';
+import { renderInfoButton, setupInfoButtons } from './ui/infoButton.js';
 import { startLightningMonitor, stopLightningMonitor, getLightningStrikeData } from './api/blitzortung.js';
 import { renderLightningMonitor, destroyLightningMonitor } from './ui/lightningMonitor.js';
 
@@ -50,9 +56,17 @@ const unitToggleContainer = document.getElementById('unit-toggle');
 const raceSelectorContainer = document.getElementById('race-selector');
 const themeToggleContainer = document.getElementById('theme-toggle');
 const lightningMonitorContainer = document.getElementById('lightning-monitor');
+const staleBannerContainer = document.getElementById('stale-banner');
+const raceDayContainer = document.getElementById('race-day-panel');
+const appEl = document.getElementById('app');
 
 let refreshTimer = null;
 let lastFetchTicker = null;
+let lastStaleBannerHtml = '';
+
+// Last computed climate departure per race. Kept so a failed climate fetch does not change
+// the trail score, and saved in the snapshot.
+const climateByRace = {};
 
 // Back to top button
 const backToTopBtn = createBackToTopButton();
@@ -129,9 +143,22 @@ async function init() {
     // Wire up refresh button
     refreshBtn?.addEventListener('click', () => fetchAllWeatherData());
 
+    // Start the lightning feed before the first render so the race-day panel can tell
+    // "connecting" from "no feed"
+    activateLightningMonitorIfNeeded();
+
+    // Show the last good data right away (marked stale by age) while the first fetch runs,
+    // or if the network is down
+    restoreSnapshot();
+
     // Initial render
     renderActiveRace();
     renderAllRaces(allRacesContainer, handleRaceClick);
+    renderRaceSelector(raceSelectorContainer, handleRaceClick);
+    renderAttentionStrip(attentionContainer, handleRaceClick);
+
+    // Header age text, staleness banner and race-day panel check all run on this one ticker
+    updateLastFetchDisplay();
 
     // Subscribe to lightning strike updates for re-render + risk re-assessment
     store.subscribe('lightningStrikes', () => {
@@ -141,6 +168,9 @@ async function init() {
 
         const strikeData = getLightningStrikeData(race.id);
         renderLightningMonitor(lightningMonitorContainer, strikeData, race);
+
+        // Sound and notification when a strike within 10 miles starts or resets the clock
+        if (isRaceDayForRace(race)) alertOnNewStrike(strikeData, race);
 
         // Re-assess risk with real-time lightning data
         const weatherData = store.get('weatherData')[race.id];
@@ -160,9 +190,6 @@ async function init() {
 
     // Fetch weather data
     await fetchAllWeatherData();
-
-    // Activate lightning monitor if race is close enough
-    activateLightningMonitorIfNeeded();
 
     // Start auto-refresh (also re-armed after every fetch)
     scheduleNextRefresh();
@@ -209,6 +236,8 @@ async function fetchAllWeatherData() {
         );
 
         const weatherData = { ...store.get('weatherData') };
+        const weatherFetchTimes = { ...store.get('weatherFetchTimes') };
+        let anyWeatherSuccess = false;
         const riskData = { ...store.get('riskData') };
         const alertsData = { ...store.get('alertsData') };
         const nowcastData = { ...store.get('nowcastData') };
@@ -223,13 +252,17 @@ async function fetchAllWeatherData() {
                 const result = weatherResult.value;
                 if (result.data) {
                     weatherData[race.id] = result.data;
+                    weatherFetchTimes[race.id] = new Date();
+                    anyWeatherSuccess = true;
                 } else if (result.error) {
                     console.error(`Weather fetch failed for ${race.name}:`, result.error.message);
                 }
             }
 
             // NWS alerts
-            if (alertsResult.status === 'fulfilled') {
+            // A failed alerts request returns an empty list. Keep the last good alerts
+            // instead of reading that as "no alerts".
+            if (alertsResult.status === 'fulfilled' && !alertsResult.value.failed) {
                 alertsData[race.id] = alertsResult.value;
             }
 
@@ -246,8 +279,10 @@ async function fetchAllWeatherData() {
                         .filter(h => h.time >= sevenDaysBefore && h.time < raceDate)
                         .reduce((sum, h) => sum + (h.precipitation || 0), 0);
                     climateDeparture = Math.round(pastRain) - climate.normalPrecip7d;
+                    climateByRace[race.id] = climateDeparture;
                 }
             }
+            if (climateDeparture == null && climateByRace[race.id] != null) climateDeparture = climateByRace[race.id];
 
             // AQI data
             if (aqiResult?.status === 'fulfilled') {
@@ -299,7 +334,15 @@ async function fetchAllWeatherData() {
         }
         savePreviousRiskLevels(currentLevels);
 
-        store.update({ weatherData, riskData, alertsData, nowcastData, aqiData, lastFetchTime: new Date(), isLoading: false });
+        // lastFetchTime moves only when weather actually loaded. If every request failed
+        // the last good data stays on screen and keeps aging, so it reads as stale.
+        store.update({
+            weatherData, riskData, alertsData, nowcastData, aqiData, weatherFetchTimes,
+            lastFetchTime: anyWeatherSuccess ? new Date() : store.get('lastFetchTime'),
+            isLoading: false
+        });
+        if (anyWeatherSuccess) saveSnapshot();
+        else if (Object.keys(weatherData).length === 0) showError('Could not reach the weather service. Check your connection or refresh.');
         updateLastFetchDisplay();
         renderActiveRace();
         renderAllRaces(allRacesContainer, handleRaceClick);
@@ -309,8 +352,10 @@ async function fetchAllWeatherData() {
 
     } catch (err) {
         console.error('Failed to fetch weather data:', err);
+        // Keep showing whatever data is already loaded; it ages and is marked stale
         store.update({ error: err.message, isLoading: false });
         showError(err.message);
+        updateLastFetchDisplay();
     }
 
     showLoading(false);
@@ -374,6 +419,123 @@ function renderActiveRace() {
         ? filterAlertsForRaceWindow(alertsDataForRace.alerts, race)
         : [];
     renderShareButton(riskContainer, race, riskData, weatherData, eventAlerts);
+
+    renderRaceDay();
+}
+
+/**
+ * Race-day panel: mounted only when the selected event is happening today (Eastern date).
+ */
+function renderRaceDay() {
+    const race = RACES.find(r => r.id === store.get('activeRaceId'));
+    if (!race || !isRaceDayForRace(race)) {
+        renderRaceDayPanel(raceDayContainer, null);
+        return;
+    }
+    const alertsForRace = store.get('alertsData')[race.id];
+    renderRaceDayPanel(raceDayContainer, {
+        race,
+        risk: store.get('riskData')[race.id],
+        alerts: alertsForRace ? filterAlertsForRaceWindow(alertsForRace.alerts, race) : null,
+        weatherData: store.get('weatherData')[race.id],
+        getStrikeData: () => getLightningStrikeData(race.id)
+    });
+}
+
+/**
+ * Mount or unmount the race-day panel when the date rolls over while the page is open.
+ */
+function syncRaceDayPanel() {
+    const race = RACES.find(r => r.id === store.get('activeRaceId'));
+    const shouldShow = !!race && isRaceDayForRace(race);
+    const isShown = !!raceDayContainer && raceDayContainer.childElementCount > 0;
+    if (shouldShow !== isShown) renderRaceDay();
+}
+
+// --- Last good snapshot (localStorage) ---
+
+function saveSnapshot() {
+    try {
+        const raceIds = selectSnapshotRaceIds(RACES, store.get('activeRaceId'));
+        const snapshot = buildSnapshot({
+            raceIds,
+            weatherData: store.get('weatherData'),
+            alertsData: store.get('alertsData'),
+            aqiData: store.get('aqiData'),
+            climateDeparture: climateByRace,
+            fetchTimes: store.get('weatherFetchTimes')
+        });
+        localStorage.setItem(STORAGE_KEYS.WEATHER_SNAPSHOT, serializeSnapshot(snapshot));
+    } catch (e) {
+        // Quota or storage unavailable: drop the snapshot rather than keep a partial one
+        try { localStorage.removeItem(STORAGE_KEYS.WEATHER_SNAPSHOT); } catch (e2) { /* ignore */ }
+    }
+}
+
+/**
+ * Load the saved snapshot into the store and recompute risk from it. Its fetch times are
+ * the original ones, so the page shows it as stale by age.
+ */
+function restoreSnapshot() {
+    let snapshot = null;
+    try {
+        snapshot = parseSnapshot(localStorage.getItem(STORAGE_KEYS.WEATHER_SNAPSHOT));
+    } catch (e) { /* storage unavailable */ }
+    if (!snapshot) return;
+
+    const weatherData = {}, alertsData = {}, aqiData = {}, riskData = {}, weatherFetchTimes = {};
+    let newest = null;
+    for (const [id, entry] of Object.entries(snapshot.races)) {
+        const race = RACES.find(r => String(r.id) === id);
+        if (!race) continue;
+        weatherData[race.id] = entry.weather;
+        weatherFetchTimes[race.id] = entry.fetchedAt;
+        if (entry.alerts) alertsData[race.id] = entry.alerts;
+        if (entry.aqi) aqiData[race.id] = entry.aqi;
+        if (entry.climateDeparture != null) climateByRace[race.id] = entry.climateDeparture;
+        if (!newest || entry.fetchedAt > newest) newest = entry.fetchedAt;
+
+        const alerts = entry.alerts ? filterAlertsForRaceWindow(entry.alerts.alerts, race) : [];
+        riskData[race.id] = assessRaceRisk(entry.weather, race, alerts, climateByRace[race.id] ?? null, entry.aqi || null, getLightningStrikeData(race.id));
+    }
+    if (!newest) return;
+    store.update({ weatherData, alertsData, aqiData, riskData, weatherFetchTimes, lastFetchTime: newest });
+}
+
+// --- Data age ---
+
+/**
+ * Grey out weather-derived levels and show the age banner when the data is stale.
+ * Thresholds are dashboard estimates (DATA_STALENESS in constants.js).
+ */
+function updateStaleness() {
+    const raceIds = getRelevantRaces().map(r => r.id);
+    const oldest = getOldestFetch(store.get('weatherFetchTimes'), raceIds);
+    const eventDay = isRaceDay();
+    const interval = eventDay ? REFRESH_INTERVAL_RACEDAY : REFRESH_INTERVAL_NORMAL;
+    const { level, ageMinutes } = getStaleness(oldest, new Date(), eventDay, interval);
+
+    appEl.classList.toggle('data-stale', level === 'stale');
+    appEl.classList.toggle('data-very-stale', level === 'veryStale');
+
+    if (!staleBannerContainer) return;
+    let html = '';
+    if (level === 'stale' || level === 'veryStale') {
+        const very = level === 'veryStale';
+        html = `
+            <div class="stale-banner stale-banner--${level}" role="${very ? 'alert' : 'status'}">
+                <svg class="stale-banner__icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 21h20z"/><path d="M12 10v5M12 18h.01"/></svg>
+                <div>
+                    ${very ? 'VERY OLD DATA. ' : ''}Weather data is ${formatDataAge(ageMinutes)} old. Levels may be out of date. Check your connection or refresh.
+                    ${renderInfoButton('dataFreshness')}
+                </div>
+            </div>`;
+    }
+    if (html !== lastStaleBannerHtml) {
+        staleBannerContainer.innerHTML = html;
+        lastStaleBannerHtml = html;
+        setupInfoButtons(staleBannerContainer);
+    }
 }
 
 /**
@@ -381,13 +543,14 @@ function renderActiveRace() {
  */
 function handleRaceClick(raceId) {
     store.set('activeRaceId', raceId);
+
+    // Switch lightning monitor to new race first, so the race-day panel sees its feed state
+    activateLightningMonitorIfNeeded();
+
     renderActiveRace();
     renderAllRaces(allRacesContainer, handleRaceClick);
     renderRaceSelector(raceSelectorContainer, handleRaceClick);
     renderAttentionStrip(attentionContainer, handleRaceClick);
-
-    // Switch lightning monitor to new race
-    activateLightningMonitorIfNeeded();
 
     // Scroll to top
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -436,11 +599,14 @@ function updateLastFetchDisplay() {
     const render = () => {
         const t = store.get('lastFetchTime');
         if (lastUpdateEl && t) lastUpdateEl.textContent = `Updated ${formatRelativeTime(t)}`;
+        updateStaleness();
+        syncRaceDayPanel();
     };
     render();
 
-    // One ticker for the life of the page keeps the relative time current
-    if (lastUpdateEl && !lastFetchTicker) {
+    // One ticker for the life of the page keeps the relative time, staleness and race-day
+    // panel current
+    if (!lastFetchTicker) {
         lastFetchTicker = setInterval(render, 30000);
     }
 }

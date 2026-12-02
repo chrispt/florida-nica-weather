@@ -22,6 +22,9 @@ export function renderLightningMonitor(container, strikeData, race) {
     }
 
     const { dangerCount, watchCount, closestStrike, lastStrikeTime, wsConnected } = strikeData;
+    // The 30-minute wait runs from the last strike within 10 miles (NICA Inclement Weather
+    // Training), not from a strike in the 30-mile ring.
+    const waitFromTime = strikeData.lastDangerStrikeTime || null;
     const hasActiveStrikes = dangerCount > 0;
     const hasAnyStrikes = dangerCount > 0 || watchCount > 0;
 
@@ -46,21 +49,23 @@ export function renderLightningMonitor(container, strikeData, race) {
 
     // Build countdown HTML
     let countdownHtml = '';
-    if (lastStrikeTime && hasActiveStrikes) {
-        countdownHtml = buildCountdownHtml(lastStrikeTime);
-    } else if (lastStrikeTime && !hasActiveStrikes) {
+    if (waitFromTime && hasActiveStrikes) {
+        countdownHtml = buildCountdownHtml(waitFromTime);
+    } else if (waitFromTime && !hasActiveStrikes) {
         // Strikes expired from danger zone — check if 30-min countdown completed
-        const elapsed = (Date.now() - new Date(lastStrikeTime).getTime()) / 1000 / 60;
+        const elapsed = (Date.now() - new Date(waitFromTime).getTime()) / 1000 / 60;
         if (elapsed < LIGHTNING_MONITOR.NICA_CLEAR_MINUTES) {
-            countdownHtml = buildCountdownHtml(lastStrikeTime);
+            countdownHtml = buildCountdownHtml(waitFromTime);
             stateClass = 'lightning-monitor--countdown';
             statusText = 'CLEARING';
             statusDot = 'status-dot--yellow';
         } else {
             stateClass = 'lightning-monitor--clear';
-            statusText = 'ALL CLEAR';
-            statusDot = 'status-dot--green';
-            countdownHtml = `<div class="lightning-monitor__clear-msg">30-min wait complete. Racing resumes once the league director and core staff have conferred.</div>`;
+            // Never an all clear: Florida policy says racing may continue once the league
+            // director and core staff have conferred.
+            statusText = 'AWAITING LEAGUE ALL-CLEAR';
+            statusDot = 'status-dot--yellow';
+            countdownHtml = `<div class="lightning-monitor__clear-msg">30 min since last strike within 10 mi. League director and core staff confer before racing resumes.</div>`;
         }
     }
 
@@ -77,7 +82,11 @@ export function renderLightningMonitor(container, strikeData, race) {
                 <div class="lightning-monitor__status">${statusText}</div>
             </div>
 
-            ${hasAnyStrikes || lastStrikeTime ? `
+            ${!wsConnected ? `
+                <div class="lightning-monitor__feed-down" role="alert">Lightning feed disconnected: no live strike data. Use another lightning source.</div>
+            ` : ''}
+
+            ${hasAnyStrikes || lastStrikeTime || waitFromTime ? `
                 <div class="lightning-monitor__body">
                     ${dangerCount > 0 ? `
                         <div class="lightning-monitor__danger-zone">
@@ -110,7 +119,7 @@ export function renderLightningMonitor(container, strikeData, race) {
                 </div>
             ` : `
                 <div class="lightning-monitor__body">
-                    <div class="lightning-monitor__no-strikes">No strikes detected</div>
+                    <div class="lightning-monitor__no-strikes">${wsConnected ? 'No strikes detected' : 'No strike data (feed down)'}</div>
                 </div>
             `}
         </div>
@@ -120,8 +129,8 @@ export function renderLightningMonitor(container, strikeData, race) {
 
     // Start countdown timer if needed
     stopCountdownTimer();
-    if (lastStrikeTime && (hasActiveStrikes || !isCountdownComplete(lastStrikeTime))) {
-        startCountdownTimer(container, lastStrikeTime);
+    if (waitFromTime && (hasActiveStrikes || !isCountdownComplete(waitFromTime))) {
+        startCountdownTimer(container, waitFromTime);
     }
 }
 
