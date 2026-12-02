@@ -1,7 +1,8 @@
 /**
  * Heat Index calculation (NWS Rothfusz regression) and heat safety categorization
  *
- * Also retains WBGT estimation for backward compatibility.
+ * Also retains a WBGT estimate for reference. WBGT is not NICA policy (NICA heat rules use the
+ * Heat Index only) and nothing in the UI displays it.
  */
 
 import { WBGT_THRESHOLDS, HEAT_INDEX_THRESHOLDS, NICA_ACTIONS } from '../config/constants.js';
@@ -50,7 +51,8 @@ export function calculateHeatIndex(tempC, humidityPct) {
 }
 
 /**
- * Get Heat Index category based on NICA thresholds (in Fahrenheit)
+ * Get Heat Index category based on the official NICA thresholds (in Fahrenheit):
+ * NICA matrix and Heat fact sheet, with Inclement Weather Training Scenario 2 for the 50% distance option
  * @param {number} heatIndexF - Heat Index in Fahrenheit
  * @returns {{level: string, label: string, color: string, recommendation: string, nicaAction: string}}
  */
@@ -64,7 +66,7 @@ export function getHeatIndexCategory(heatIndexF) {
             level: 'red',
             label: 'Extreme',
             color: 'var(--heat-red, var(--risk-red))',
-            recommendation: 'Activity is canceled or delayed until heat index drops below 105F.',
+            recommendation: 'Delay until the heat index drops below 105F. Cancel if it is expected to stay above 105F for the whole activity.',
             nicaAction: NICA_ACTIONS.heat.RED
         };
     }
@@ -73,7 +75,7 @@ export function getHeatIndexCategory(heatIndexF) {
             level: 'orange',
             label: 'High Caution',
             color: 'var(--heat-orange, var(--alert-watch))',
-            recommendation: 'Max activity: 1 hour. Mandatory cool-down breaks. Increase hydration stations.',
+            recommendation: 'Max activity: 1 hour. Races may be modified to 50% of the planned distance. Emphasize hydration (NICA Heat fact sheet, 95F and above).',
             nicaAction: NICA_ACTIONS.heat.ORANGE
         };
     }
@@ -82,7 +84,7 @@ export function getHeatIndexCategory(heatIndexF) {
             level: 'yellow',
             label: 'Moderate Caution',
             color: 'var(--heat-yellow, var(--risk-yellow))',
-            recommendation: 'Max activity: 2 hours. Ensure adequate hydration. Remind riders to pace themselves.',
+            recommendation: 'Max activity: 2 hours. Emphasize hydration (NICA Heat fact sheet, 95F and above).',
             nicaAction: NICA_ACTIONS.heat.YELLOW
         };
     }
@@ -127,7 +129,7 @@ export function celsiusToFahrenheit(c) {
 }
 
 /**
- * Get WBGT category based on NICA thresholds (legacy — kept for reference)
+ * Get WBGT category (legacy, kept for reference). Dashboard estimate, not NICA policy.
  */
 export function getWBGTCategory(wbgtF) {
     if (wbgtF == null) {

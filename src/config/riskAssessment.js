@@ -1,20 +1,24 @@
 /**
  * Pure risk scoring functions for race go/no-go decisions.
  *
- * 4-level system per NICA weather guidelines:
- *   GREEN  0-25   — No concerns
- *   YELLOW 25-50  — Monitor closely
- *   ORANGE 50-75  — Caution: activity may need modification
- *   RED    75-100: Hold: league staff decision required
+ * NICA uses four levels per hazard: GREEN, YELLOW, ORANGE, RED. Official triggers and
+ * actions are in constants.js (NICA_ACTIONS, thresholds), with sources noted there.
+ * The dashboard maps each level to a 0-100 score band:
+ *   GREEN  0-25
+ *   YELLOW 26-50
+ *   ORANGE 51-75
+ *   RED    76-100
  *
- * Overall risk is the worst single event day. Each day is scored over its own
- * race hours; see assessRaceRisk.
+ * Dashboard constructs, not league policy: the 0-100 scores, and the overall level, which
+ * is the highest of the per-hazard levels (NICA gives each hazard its own code). Overall
+ * risk is the worst single event day. Each day is scored over its own race hours; see
+ * assessRaceRisk. Heuristics are labeled in the comments where they occur.
  */
 
 import {
     THUNDERSTORM_CODES, HEAVY_RAIN_CODES, RAIN_CODES,
     TRAIL_THRESHOLDS, WIND_THRESHOLDS, RISK_THRESHOLDS,
-    CAPE_THRESHOLDS, NWS_AUTO_RED_EVENTS, NWS_AUTO_ORANGE_EVENTS,
+    CAPE_THRESHOLDS, NWS_ALERT_LEVELS, LEVEL_OVERRIDE_SCORES, FORECAST_LIGHTNING,
     HEAT_INDEX_THRESHOLDS, HEAVY_RAIN_RATE_THRESHOLDS,
     AQI_THRESHOLDS, NICA_ACTIONS
 } from './constants.js';
@@ -24,11 +28,45 @@ import {
     getEventDayWindow, formatHour12
 } from '../utils/dateUtils.js';
 
+// Score range for each level above GREEN. fraction (0 to 1) places a value inside the band.
+const LEVEL_BANDS = { YELLOW: [26, 50], ORANGE: [51, 75], RED: [76, 100] };
+function bandScore(level, fraction = 0) {
+    const [lo, hi] = LEVEL_BANDS[level];
+    return lo + Math.max(0, Math.min(1, fraction)) * (hi - lo);
+}
+
+const LEVEL_RANK = { GREEN: 0, YELLOW: 1, ORANGE: 2, RED: 3 };
+const HOUR_MS = 60 * 60 * 1000;
+
+/** Longest run of consecutive forecast hours in a list of hourly entries */
+function longestConsecutiveRun(hours) {
+    const times = hours.map(h => h.time.getTime()).sort((x, y) => x - y);
+    let best = 0;
+    let run = 0;
+    let prev = null;
+    for (const t of times) {
+        run = prev !== null && t - prev === HOUR_MS ? run + 1 : 1;
+        best = Math.max(best, run);
+        prev = t;
+    }
+    return best;
+}
+
 /**
- * Lightning risk from thunderstorm codes + precip probability + CAPE during race hours
+ * Forecast lightning risk from thunderstorm codes, precip probability and CAPE during race hours.
+ *
+ * None of these inputs is an official NICA trigger. NICA's matrix says a forecast alone reaches
+ * YELLOW ("high confidence that a storm will affect the venue during a specific time") or RED
+ * ("prolonged thunderstorms expected"). ORANGE needs detected lightning or an NWS warning, which
+ * are applied elsewhere (live strikes in assessEventDay, warnings in applyNWSOverrides).
+ *
+ * So forecast-only lightning is capped at YELLOW, except RED when thunderstorm weather codes cover
+ * FORECAST_LIGHTNING.PROLONGED_HOURS or more consecutive event hours on the scored day. The
+ * 3-hour definition of "prolonged" is a dashboard heuristic. CAPE, lifted index, precip
+ * probability and rain-code counts are heuristics that only help a forecast reach YELLOW.
  */
 export function scoreLightning(raceHourlyData) {
-    const details = { thunderstormHours: 0, maxPrecipProb: 0, rainHours: 0, capeMax: 0, liftedIndexMin: null, nicaAction: '' };
+    const details = { thunderstormHours: 0, thunderstormRun: 0, prolonged: false, maxPrecipProb: 0, rainHours: 0, capeMax: 0, liftedIndexMin: null, nicaAction: '' };
     if (!raceHourlyData || raceHourlyData.length === 0) return { score: 0, details };
 
     let score = 0;
@@ -38,13 +76,14 @@ export function scoreLightning(raceHourlyData) {
         THUNDERSTORM_CODES.includes(h.weatherCode)
     );
     details.thunderstormHours = thunderstormHoursList.length;
+    details.thunderstormRun = longestConsecutiveRun(thunderstormHoursList);
 
     if (thunderstormHoursList.length > 0) {
-        // ORANGE base (50) + 8 per storm hour, capped at RED territory
-        score = Math.min(100, 50 + thunderstormHoursList.length * 8);
+        // A forecast thunderstorm hour is a YELLOW heads-up, more hours push toward the top of YELLOW
+        score = Math.min(50, 35 + thunderstormHoursList.length * 5);
     }
 
-    // Factor in high precip probability
+    // Factor in high precip probability (heuristic)
     const maxPrecipProb = Math.max(...raceHourlyData.map(h => h.precipProbability || 0));
     details.maxPrecipProb = maxPrecipProb;
 
@@ -52,7 +91,7 @@ export function scoreLightning(raceHourlyData) {
         score = Math.max(score, 25 + ((maxPrecipProb - 70) / 30) * 25);
     }
 
-    // Rain codes raise lightning concern in FL summer pattern
+    // Rain codes raise lightning concern in FL summer pattern (heuristic)
     const rainHoursList = raceHourlyData.filter(h =>
         [...RAIN_CODES, ...THUNDERSTORM_CODES].includes(h.weatherCode)
     );
@@ -62,22 +101,20 @@ export function scoreLightning(raceHourlyData) {
         score = Math.max(score, 20 + rainHoursList.length * 4);
     }
 
-    // CAPE-based scoring
+    // CAPE-based scoring (heuristic supporting signal)
     const capeValues = raceHourlyData.map(h => h.cape).filter(v => v != null);
     if (capeValues.length > 0) {
         const capeMax = Math.max(...capeValues);
         details.capeMax = Math.round(capeMax);
 
-        if (capeMax > CAPE_THRESHOLDS.EXTREME) {
-            score = Math.max(score, 75);
-        } else if (capeMax > CAPE_THRESHOLDS.HIGH) {
+        if (capeMax > CAPE_THRESHOLDS.HIGH) {
             score = Math.max(score, 50);
         } else if (capeMax > CAPE_THRESHOLDS.MODERATE) {
             score = Math.max(score, 25);
         }
     }
 
-    // Lifted index scoring
+    // Lifted index scoring (heuristic)
     const liValues = raceHourlyData.map(h => h.liftedIndex).filter(v => v != null);
     if (liValues.length > 0) {
         const liMin = Math.min(...liValues);
@@ -88,6 +125,15 @@ export function scoreLightning(raceHourlyData) {
         }
     }
 
+    // Forecast alone never exceeds YELLOW
+    score = Math.min(50, score);
+
+    // Prolonged thunderstorms expected: RED (3-hour definition is a dashboard heuristic)
+    if (details.thunderstormRun >= FORECAST_LIGHTNING.PROLONGED_HOURS) {
+        details.prolonged = true;
+        score = bandScore('RED', (details.thunderstormRun - FORECAST_LIGHTNING.PROLONGED_HOURS) / 5);
+    }
+
     score = Math.min(100, Math.round(score));
     details.nicaAction = getNicaAction('lightning', score);
     return { score, details };
@@ -96,7 +142,9 @@ export function scoreLightning(raceHourlyData) {
 /**
  * Trail damage risk from cumulative rain, soil moisture, and forecast rain.
  * raceDateStr is the single event day being scored (its own preceding 7 days and its own rain).
- * The land manager makes the actual trail call; this is advisory.
+ * Dashboard estimate (heuristic), not league policy: NICA and Florida publish no numeric
+ * rainfall or soil moisture threshold. NICA defers to a venue rain threshold set by the local
+ * trail manager, Florida to land managers. The land manager makes the actual trail call.
  */
 export function scoreTrailDamage(weatherData, raceDateStr, climateDeparture = null) {
     const details = { pastRain7d: 0, avgSoilMoisture: 0, raceDayRain: 0, maxHourlyRain: 0, climateDeparture, nicaAction: '' };
@@ -178,7 +226,12 @@ export function scoreTrailDamage(weatherData, raceDateStr, climateDeparture = nu
 }
 
 /**
- * Wind risk from sustained speeds and gusts
+ * Wind risk. Official (NICA matrix): sustained 25 mph (40 km/h) is YELLOW, above 35 mph
+ * (56 km/h) is RED. NICA's ORANGE is triggered by temporary high winds or limbs coming down,
+ * which a forecast cannot show, so sustained winds alone stay in YELLOW until RED.
+ * Dashboard estimate (heuristic, no NICA source): gust thresholds. NICA does not say whether
+ * its mph values are sustained or gusts, so gusts above GUST_ADVISORY_KMH reach YELLOW and
+ * above GUST_WARNING_KMH reach ORANGE.
  */
 export function scoreWind(raceHourlyData) {
     const details = { maxSustained: 0, maxGust: 0, nicaAction: '' };
@@ -191,21 +244,21 @@ export function scoreWind(raceHourlyData) {
     details.maxSustained = Math.round(maxWind);
     details.maxGust = Math.round(maxGust);
 
-    // Sustained wind scoring — 4 bands
+    // Sustained wind (official thresholds)
     if (maxWind > WIND_THRESHOLDS.WARNING_KMH) {
-        // >56 km/h (35 mph) sustained = RED zone
-        score += 75 + Math.min(25, ((maxWind - WIND_THRESHOLDS.WARNING_KMH) / 20) * 25);
+        // Above 56 km/h (35 mph): RED
+        score = bandScore('RED', (maxWind - WIND_THRESHOLDS.WARNING_KMH) / 20);
     } else if (maxWind > WIND_THRESHOLDS.ADVISORY_KMH) {
-        // 40-56 km/h (25-35 mph) = YELLOW-ORANGE zone
-        score += 25 + ((maxWind - WIND_THRESHOLDS.ADVISORY_KMH) /
-            (WIND_THRESHOLDS.WARNING_KMH - WIND_THRESHOLDS.ADVISORY_KMH)) * 50;
+        // 40-56 km/h (25-35 mph): YELLOW
+        score = bandScore('YELLOW', (maxWind - WIND_THRESHOLDS.ADVISORY_KMH) /
+            (WIND_THRESHOLDS.WARNING_KMH - WIND_THRESHOLDS.ADVISORY_KMH));
     }
 
-    // Gust scoring — ORANGE if gusts exceed advisory
+    // Gusts (dashboard heuristic)
     if (maxGust > WIND_THRESHOLDS.GUST_WARNING_KMH) {
-        score = Math.max(score, 75);
+        score = Math.max(score, bandScore('ORANGE', 0.5));
     } else if (maxGust > WIND_THRESHOLDS.GUST_ADVISORY_KMH) {
-        score = Math.max(score, 50);
+        score = Math.max(score, bandScore('YELLOW', 0.5));
     }
 
     score = Math.min(100, Math.round(score));
@@ -214,7 +267,8 @@ export function scoreWind(raceHourlyData) {
 }
 
 /**
- * Heat risk using NWS Heat Index (replacing WBGT)
+ * Heat risk using the NWS Heat Index (95 / 100 / 105 F), the metric NICA uses. WBGT is not
+ * NICA policy and is not used here.
  */
 export function scoreHeatRisk(raceHourlyData) {
     const details = { peakHeatIndex_F: null, peakHour: null, nicaAction: '' };
@@ -237,16 +291,16 @@ export function scoreHeatRisk(raceHourlyData) {
 
     let score = 0;
     if (peakHI_F > HEAT_INDEX_THRESHOLDS.ORANGE_MAX_F) {
-        // >105°F: RED (75-100)
-        score = 75 + Math.min(25, (peakHI_F - HEAT_INDEX_THRESHOLDS.ORANGE_MAX_F) * 2.5);
+        // Above 105F: RED
+        score = bandScore('RED', (peakHI_F - HEAT_INDEX_THRESHOLDS.ORANGE_MAX_F) / 10);
     } else if (peakHI_F > HEAT_INDEX_THRESHOLDS.YELLOW_MAX_F) {
-        // 100-105°F: ORANGE (50-75)
+        // 100-105F: ORANGE
         const range = HEAT_INDEX_THRESHOLDS.ORANGE_MAX_F - HEAT_INDEX_THRESHOLDS.YELLOW_MAX_F;
-        score = 50 + ((peakHI_F - HEAT_INDEX_THRESHOLDS.YELLOW_MAX_F) / range) * 25;
+        score = bandScore('ORANGE', (peakHI_F - HEAT_INDEX_THRESHOLDS.YELLOW_MAX_F) / range);
     } else if (peakHI_F > HEAT_INDEX_THRESHOLDS.GREEN_MAX_F) {
-        // 95-100°F: YELLOW (25-50)
+        // 95-100F: YELLOW
         const range = HEAT_INDEX_THRESHOLDS.YELLOW_MAX_F - HEAT_INDEX_THRESHOLDS.GREEN_MAX_F;
-        score = 25 + ((peakHI_F - HEAT_INDEX_THRESHOLDS.GREEN_MAX_F) / range) * 25;
+        score = bandScore('YELLOW', (peakHI_F - HEAT_INDEX_THRESHOLDS.GREEN_MAX_F) / range);
     }
 
     score = Math.min(100, Math.round(score));
@@ -255,8 +309,9 @@ export function scoreHeatRisk(raceHourlyData) {
 }
 
 /**
- * Heavy rain risk — scores hourly rain rate during race hours
- * Separate from Trail Damage — this is about immediate safety
+ * Heavy rain risk: scores the hourly forecast rain rate during race hours.
+ * Official (NICA Heavy Rain fact sheet): YELLOW from 0.01 in/hr, ORANGE above 0.20 in/hr,
+ * RED above 0.40 in/hr. Separate from Trail Damage, which is a dashboard estimate.
  */
 export function scoreHeavyRain(raceHourlyData) {
     const details = { maxRainRateMmHr: 0, maxRainRateHour: null, nicaAction: '' };
@@ -278,15 +333,16 @@ export function scoreHeavyRain(raceHourlyData) {
 
     let score = 0;
     if (maxRate > HEAVY_RAIN_RATE_THRESHOLDS.ORANGE_MAX_MM_HR) {
-        // >10.16 mm/hr (0.40 in/hr): RED
-        score = 75 + Math.min(25, ((maxRate - HEAVY_RAIN_RATE_THRESHOLDS.ORANGE_MAX_MM_HR) / 5) * 25);
+        // Above 10.16 mm/hr (0.40 in/hr): RED
+        score = bandScore('RED', (maxRate - HEAVY_RAIN_RATE_THRESHOLDS.ORANGE_MAX_MM_HR) / 5);
     } else if (maxRate > HEAVY_RAIN_RATE_THRESHOLDS.YELLOW_MAX_MM_HR) {
-        // 5.08-10.16 mm/hr: ORANGE
+        // 5.08-10.16 mm/hr (0.20-0.40 in/hr): ORANGE
         const range = HEAVY_RAIN_RATE_THRESHOLDS.ORANGE_MAX_MM_HR - HEAVY_RAIN_RATE_THRESHOLDS.YELLOW_MAX_MM_HR;
-        score = 50 + ((maxRate - HEAVY_RAIN_RATE_THRESHOLDS.YELLOW_MAX_MM_HR) / range) * 25;
-    } else if (maxRate > 0.25) {
-        // 0.25-5.08 mm/hr: YELLOW range
-        score = 5 + ((maxRate - 0.25) / (HEAVY_RAIN_RATE_THRESHOLDS.YELLOW_MAX_MM_HR - 0.25)) * 45;
+        score = bandScore('ORANGE', (maxRate - HEAVY_RAIN_RATE_THRESHOLDS.YELLOW_MAX_MM_HR) / range);
+    } else if (maxRate >= HEAVY_RAIN_RATE_THRESHOLDS.YELLOW_MIN_MM_HR) {
+        // 0.254-5.08 mm/hr (0.01-0.20 in/hr): YELLOW. The score never falls below the YELLOW band.
+        score = bandScore('YELLOW', (maxRate - HEAVY_RAIN_RATE_THRESHOLDS.YELLOW_MIN_MM_HR) /
+            (HEAVY_RAIN_RATE_THRESHOLDS.YELLOW_MAX_MM_HR - HEAVY_RAIN_RATE_THRESHOLDS.YELLOW_MIN_MM_HR));
     }
 
     score = Math.min(100, Math.round(score));
@@ -295,7 +351,10 @@ export function scoreHeavyRain(raceHourlyData) {
 }
 
 /**
- * Air quality risk from AQI data during race hours
+ * Air quality risk from AQI data during race hours.
+ * Official (NICA matrix and Air Quality fact sheet): 50 / 100 / 150. ORANGE cancels
+ * competitive activities, so for a race it is effectively a cancellation. Handbook 5.6:
+ * riders may sit out a race with AQI over 100 and keep their call-up position.
  */
 export function scoreAirQuality(aqiData, race, onlyDate = null) {
     const details = { peakAQI: 0, peakHour: null, nicaAction: '' };
@@ -331,16 +390,16 @@ export function scoreAirQuality(aqiData, race, onlyDate = null) {
 
     let score = 0;
     if (peakAQI > AQI_THRESHOLDS.ORANGE_MAX) {
-        // >150: RED
-        score = 75 + Math.min(25, ((peakAQI - AQI_THRESHOLDS.ORANGE_MAX) / 50) * 25);
+        // Above 150: RED
+        score = bandScore('RED', (peakAQI - AQI_THRESHOLDS.ORANGE_MAX) / 50);
     } else if (peakAQI > AQI_THRESHOLDS.YELLOW_MAX) {
-        // 100-150: ORANGE
+        // 101-150: ORANGE
         const range = AQI_THRESHOLDS.ORANGE_MAX - AQI_THRESHOLDS.YELLOW_MAX;
-        score = 50 + ((peakAQI - AQI_THRESHOLDS.YELLOW_MAX) / range) * 25;
+        score = bandScore('ORANGE', (peakAQI - AQI_THRESHOLDS.YELLOW_MAX) / range);
     } else if (peakAQI > AQI_THRESHOLDS.GREEN_MAX) {
-        // 50-100: YELLOW
+        // 51-100: YELLOW
         const range = AQI_THRESHOLDS.YELLOW_MAX - AQI_THRESHOLDS.GREEN_MAX;
-        score = 25 + ((peakAQI - AQI_THRESHOLDS.GREEN_MAX) / range) * 25;
+        score = bandScore('YELLOW', (peakAQI - AQI_THRESHOLDS.GREEN_MAX) / range);
     }
 
     score = Math.min(100, Math.round(score));
@@ -381,8 +440,9 @@ export function getTopFactor(scores) {
 }
 
 /**
- * Compute overall risk and level from individual scores
- * Overall = max of ALL categories (no weighting, NICA treats all equally)
+ * Compute overall risk and level from individual scores.
+ * Dashboard construct: NICA gives each hazard its own code and never combines them. The
+ * overall level is the highest of the per-hazard levels (max of the scores, unweighted).
  */
 export function computeOverallRisk(scores) {
     const { lightning = 0, trailDamage = 0, wind = 0, heat = 0, heavyRain = 0, aqi = 0 } = scores;
@@ -405,7 +465,7 @@ export function getRiskSummary(level, scores) {
         case 'YELLOW':
             return `Monitor: ${list || 'conditions may change'}`;
         case 'ORANGE':
-            return `Caution: ${list || 'conditions'}. Activity may need to be modified`;
+            return `Caution: ${list || 'conditions'}. Activity may need to be paused, evacuated or modified (see each hazard's action)`;
         case 'RED':
             return `Hold: league staff decision required (${list || 'severe conditions expected'})`;
         default:
@@ -414,52 +474,45 @@ export function getRiskSummary(level, scores) {
 }
 
 /**
- * Apply NWS alert overrides
- * Warnings force RED (stop activity, shelter). Watches guarantee at least ORANGE.
+ * Apply NWS alert overrides using the NWS_ALERT_LEVELS table (constants.js).
+ * A mapped alert raises the overall level to at least that alert's level. It never lowers it.
+ * `alerts` should already be limited to event hours. Alerts with no mapping are ignored.
  * Works on a whole-event result or on a single day's result (anything with overall and level).
  */
 export function applyNWSOverrides(riskResult, alerts) {
     if (!alerts || alerts.length === 0) return riskResult;
 
-    // Check for RED overrides (Warnings)
-    const autoRedAlerts = alerts.filter(a =>
-        NWS_AUTO_RED_EVENTS.includes(a.event)
-    );
-
-    if (autoRedAlerts.length > 0) {
-        return {
-            ...riskResult,
-            overall: 100,
-            level: 'RED',
-            summary: `NWS ${autoRedAlerts[0].event} in effect during event hours: trails evacuated, attendees seek shelter. League staff decide next steps`,
-            nwsOverride: true,
-            nwsOverrideEvent: autoRedAlerts[0].event
-        };
+    // Highest mapped level among the alerts
+    let top = null;
+    for (const a of alerts) {
+        const mapped = NWS_ALERT_LEVELS[a.event];
+        if (!mapped) continue;
+        if (top === null || LEVEL_RANK[mapped.level] > LEVEL_RANK[top.mapped.level]) {
+            top = { alert: a, mapped };
+        }
     }
+    if (top === null) return riskResult;
 
-    // Check for ORANGE overrides (Watches). ORANGE needs a score above YELLOW_MAX, so any
-    // score at or below it (including exactly 50) is raised.
-    const autoOrangeAlerts = alerts.filter(a =>
-        NWS_AUTO_ORANGE_EVENTS.includes(a.event)
-    );
+    const { alert, mapped } = top;
+    if (LEVEL_RANK[mapped.level] <= LEVEL_RANK[riskResult.level]) return riskResult;
 
-    if (autoOrangeAlerts.length > 0 && riskResult.overall <= RISK_THRESHOLDS.YELLOW_MAX) {
-        return {
-            ...riskResult,
-            overall: RISK_THRESHOLDS.YELLOW_MAX + 10,
-            level: 'ORANGE',
-            summary: `NWS ${autoOrangeAlerts[0].event} active: communicate with your team to adjust as needed`,
-            nwsOverride: true,
-            nwsOverrideEvent: autoOrangeAlerts[0].event
-        };
-    }
-
-    return riskResult;
+    const action = NICA_ACTIONS[mapped.hazard][mapped.level];
+    return {
+        ...riskResult,
+        overall: Math.max(riskResult.overall, LEVEL_OVERRIDE_SCORES[mapped.level]),
+        level: mapped.level,
+        summary: `NWS ${alert.event} in effect during event hours. ${action}`,
+        nwsOverride: true,
+        nwsOverrideEvent: alert.event
+    };
 }
 
 // NICA Inclement Weather Training: strikes within 10 miles pause all activities for 30 minutes and each new strike
 // resets the clock. Florida policy: racing resumes after the league director and core staff confer.
-const LIGHTNING_STRIKE_ACTION = 'Lightning within 10 miles: all activities paused for 30 minutes. Each new strike within 10 miles resets the clock. League staff decide restart.';
+// Detected lightning within 10 miles is ORANGE in NICA's matrix: ORANGE is where the stop-and-shelter
+// action lives (trails evacuated, attendees seek shelter). RED is reserved for a tornado warning,
+// prolonged thunderstorms or an SPC High Risk outlook.
+const LIGHTNING_STRIKE_ACTION = 'Lightning within 10 miles: trails are evacuated, attendees seek shelter. Wait 30 minutes after the last strike within 10 miles; each new strike resets the clock. Racing resumes once the league director and core staff have conferred.';
 
 /**
  * Hourly breakdown for one event day: for every category that has a time-of-day
@@ -534,10 +587,13 @@ function assessEventDay(weatherData, race, date, climateDeparture, aqiData, stri
     // A strike the day before an event must not turn tomorrow's score RED.
     const liveStrike = date === today && !!strikeData && strikeData.dangerCount > 0;
     if (liveStrike) {
-        lightningResult.score = 100;
+        // ORANGE, not RED. A forecast that is already RED (prolonged storms) stays RED.
+        lightningResult.score = Math.max(lightningResult.score, LEVEL_OVERRIDE_SCORES.ORANGE);
         lightningResult.details.realTimeStrikes = strikeData.dangerCount;
         lightningResult.details.closestStrikeMiles = strikeData.closestStrike?.distanceMiles || null;
-        lightningResult.details.nicaAction = LIGHTNING_STRIKE_ACTION;
+        lightningResult.details.nicaAction = lightningResult.score > RISK_THRESHOLDS.ORANGE_MAX
+            ? `${LIGHTNING_STRIKE_ACTION} ${NICA_ACTIONS.lightning.RED}`
+            : LIGHTNING_STRIKE_ACTION;
     }
 
     const scores = {
@@ -550,7 +606,7 @@ function assessEventDay(weatherData, race, date, climateDeparture, aqiData, stri
     };
 
     let { overall, level } = computeOverallRisk(scores);
-    let summary = liveStrike ? LIGHTNING_STRIKE_ACTION : getRiskSummary(level, scores);
+    let summary = liveStrike ? lightningResult.details.nicaAction : getRiskSummary(level, scores);
 
     const dayAlerts = alerts.filter(a => {
         const w = getEventDayWindow(race, date);
@@ -599,7 +655,7 @@ export function describeDayHazard(day) {
 }
 
 const EMPTY_DETAILS = {
-    lightningDetails: { thunderstormHours: 0, maxPrecipProb: 0, rainHours: 0, capeMax: 0, liftedIndexMin: null, nicaAction: '' },
+    lightningDetails: { thunderstormHours: 0, thunderstormRun: 0, prolonged: false, maxPrecipProb: 0, rainHours: 0, capeMax: 0, liftedIndexMin: null, nicaAction: '' },
     trailDamageDetails: { pastRain7d: 0, avgSoilMoisture: 0, raceDayRain: 0, maxHourlyRain: 0, climateDeparture: null, nicaAction: '' },
     windDetails: { maxSustained: 0, maxGust: 0, nicaAction: '' },
     heatDetails: { peakHeatIndex_F: null, peakHour: null, nicaAction: '' },

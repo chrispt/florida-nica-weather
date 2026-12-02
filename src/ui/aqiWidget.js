@@ -1,5 +1,5 @@
 /**
- * Air Quality Index Widget — AQI gauge with color zones and NICA recommendations
+ * Air Quality Index Widget: AQI gauge with color zones and the official NICA actions
  */
 
 import { AQI_THRESHOLDS, NICA_ACTIONS } from '../config/constants.js';
@@ -79,7 +79,7 @@ function getAQICategory(aqi) {
         return {
             label: 'Unhealthy',
             color: 'var(--risk-red)',
-            recommendation: 'Air quality is unhealthy. Activity is canceled.',
+            recommendation: 'Air quality is unhealthy. Activity is canceled for both competitive and non-competitive activities.',
             nicaAction: NICA_ACTIONS.aqi.RED
         };
     }
@@ -87,7 +87,7 @@ function getAQICategory(aqi) {
         return {
             label: 'Unhealthy for Sensitive',
             color: 'var(--risk-orange)',
-            recommendation: 'Sensitive individuals should limit prolonged exertion. Competitive activities canceled. Non-competitive activity duration and intensity reduced.',
+            recommendation: 'Competitive activities are canceled, so a race is effectively canceled. Non-competitive activity duration and intensity reduced. Handbook 5.6: riders may sit out a race with AQI over 100 and keep their call-up position.',
             nicaAction: NICA_ACTIONS.aqi.ORANGE
         };
     }

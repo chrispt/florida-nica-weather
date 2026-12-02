@@ -1,6 +1,7 @@
 /**
- * Risk banner — color-coded overall risk with expandable factor details
- * 4-level system: GREEN / YELLOW / ORANGE / RED per NICA guidelines
+ * Risk banner: color-coded overall risk with expandable factor details.
+ * NICA's four levels (GREEN / YELLOW / ORANGE / RED). The overall level is the highest
+ * per-hazard level, a dashboard construct. Trail damage is a dashboard estimate.
  */
 
 import { RISK_THRESHOLDS, TRAIL_THRESHOLDS } from '../config/constants.js';
@@ -68,7 +69,7 @@ export function renderRiskBanner(container, risk, race) {
                     ${renderFactor('Heat', heat || 0, renderHeatBullets(heatDetails), heatDetails?.nicaAction)}
                     ${renderFactor('Wind', wind, renderWindBullets(windDetails), windDetails?.nicaAction)}
                     ${renderFactor('Heavy Rain', heavyRain || 0, renderHeavyRainBullets(heavyRainDetails), heavyRainDetails?.nicaAction)}
-                    ${renderFactor('Trail Damage', trailDamage, renderTrailBullets(trailDamageDetails), trailDamageDetails?.nicaAction)}
+                    ${renderFactor('Trail Damage (dashboard estimate)', trailDamage, renderTrailBullets(trailDamageDetails), trailDamageDetails?.nicaAction)}
                     ${renderFactor('Air Quality', aqi || 0, renderAQIBullets(aqiDetails), aqiDetails?.nicaAction)}
                 </div>
             </div>
@@ -124,7 +125,7 @@ function renderFactor(label, score, bullets, nicaAction) {
         : score > RISK_THRESHOLDS.GREEN_MAX ? 'yellow'
         : 'green';
 
-    // Show NICA action text for ORANGE and RED levels
+    // Show action text for ORANGE and RED levels
     let actionHtml = '';
     if (nicaAction && score > RISK_THRESHOLDS.YELLOW_MAX) {
         const actionClass = score > RISK_THRESHOLDS.ORANGE_MAX ? 'red' : 'orange';
@@ -151,22 +152,27 @@ function renderLightningBullets(details) {
         if (details.closestStrikeMiles != null) {
             items.push(`Closest strike: ${details.closestStrikeMiles} mi`);
         }
-        items.push(`<span style="color:var(--color-text-muted);font-size:0.7em">Beta — verify with official sources</span>`);
+        items.push(`<span style="color:var(--color-text-muted);font-size:0.7em">Beta: verify with official sources</span>`);
     }
     if (details.thunderstormHours > 0) {
         items.push(`${details.thunderstormHours} thunderstorm hour${details.thunderstormHours !== 1 ? 's' : ''} forecast`);
+        if (details.prolonged) {
+            items.push(`${details.thunderstormRun} consecutive thunderstorm hours: treated as "prolonged" (RED). The 3-hour rule is a dashboard estimate`);
+        } else {
+            items.push('Forecast alone reaches YELLOW at most. ORANGE needs detected lightning or an NWS warning');
+        }
     }
     if (details.maxPrecipProb > 0) {
-        items.push(`Peak precip probability: ${Math.round(details.maxPrecipProb)}%`);
+        items.push(`Peak precip probability: ${Math.round(details.maxPrecipProb)}% (dashboard estimate)`);
     }
     if (details.rainHours > 0) {
         items.push(`${details.rainHours} rain/storm hour${details.rainHours !== 1 ? 's' : ''}`);
     }
     if (details.capeMax > 0) {
-        items.push(`CAPE: ${details.capeMax} J/kg`);
+        items.push(`CAPE: ${details.capeMax} J/kg (dashboard estimate, not NICA)`);
     }
     if (details.liftedIndexMin != null) {
-        items.push(`Lifted Index: ${details.liftedIndexMin}`);
+        items.push(`Lifted Index: ${details.liftedIndexMin} (dashboard estimate, not NICA)`);
     }
     return items.map(t => `<div class="risk-factor__bullet">${t}</div>`).join('');
 }
@@ -174,9 +180,10 @@ function renderLightningBullets(details) {
 function renderTrailBullets(details) {
     if (!details) return '';
     const items = [];
-    items.push(`7-day rain: ${formatPrecipitation(details.pastRain7d)} (threshold ${formatPrecipitation(TRAIL_THRESHOLDS.RAIN_7DAY_HIGH_MM)})`);
+    items.push('Dashboard estimate. NICA and Florida set no numeric trail threshold; land managers decide');
+    items.push(`7-day rain: ${formatPrecipitation(details.pastRain7d)} (estimate threshold ${formatPrecipitation(TRAIL_THRESHOLDS.RAIN_7DAY_HIGH_MM)})`);
     if (details.avgSoilMoisture > 0) {
-        items.push(`Soil moisture: ${(details.avgSoilMoisture * 100).toFixed(0)}% (threshold ${(TRAIL_THRESHOLDS.SOIL_MOISTURE_HIGH * 100).toFixed(0)}%)`);
+        items.push(`Soil moisture: ${(details.avgSoilMoisture * 100).toFixed(0)}% (estimate threshold ${(TRAIL_THRESHOLDS.SOIL_MOISTURE_HIGH * 100).toFixed(0)}%)`);
     }
     items.push(`Event day forecast: ${formatPrecipitation(details.raceDayRain)}`);
     if (details.climateDeparture != null) {
@@ -191,7 +198,7 @@ function renderWindBullets(details) {
     if (!details) return '';
     const items = [];
     items.push(`Max sustained: ${formatWindSpeed(details.maxSustained)}`);
-    items.push(`Max gusts: ${formatWindSpeed(details.maxGust)}`);
+    items.push(`Max gusts: ${formatWindSpeed(details.maxGust)} (gust thresholds are dashboard estimates)`);
     return items.map(t => `<div class="risk-factor__bullet">${t}</div>`).join('');
 }
 

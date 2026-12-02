@@ -1,5 +1,6 @@
 /**
- * Heat Safety Widget — Heat Index gauge with color zones and NICA recommendations
+ * Heat Safety Widget: Heat Index gauge with color zones and the official NICA actions.
+ * Heat Index is the NICA metric. WBGT is not NICA policy and is not shown.
  */
 
 import { calculateHeatIndex, getHeatIndexCategory } from '../utils/heatIndex.js';
@@ -71,7 +72,7 @@ export function renderHeatSafetyWidget(raceHourlyData, race) {
                 </div>
 
                 <div class="wbgt-recommendation">${category.recommendation}</div>
-                <div class="wbgt-disclaimer">Estimated Heat Index — not a substitute for on-site measurement</div>
+                <div class="wbgt-disclaimer">Estimated Heat Index (forecast temperature and humidity), not a substitute for on-site measurement</div>
             </div>
         </div>`;
 }

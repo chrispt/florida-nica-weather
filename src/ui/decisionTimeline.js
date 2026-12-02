@@ -1,5 +1,10 @@
 /**
- * Decision Timeline Widget — milestones for league director go/no-go decisions
+ * Suggested check-ins widget. The 72/48/24-hour and morning-of milestones are a dashboard
+ * schedule, not NICA or Florida policy. Official facts folded into the action text:
+ * NICA Inclement Weather Training advises aiming for 48 hours notice to teams and families if
+ * an event weekend must be cancelled. The Florida weather policy says the call often cannot be
+ * made until race day, and that the league communicates on its website, over the PA system
+ * and on social media.
  */
 
 import { daysUntilEventEnd, getRacingDay, easternInstant, EVENT_TIMEZONE } from '../utils/dateUtils.js';
@@ -12,11 +17,11 @@ const HOUR_MS = 60 * 60 * 1000;
 // hoursBeforeRace counts back from the start of racing on the racing day (the last
 // event day), not from Saturday setup.
 const MILESTONES = [
-    { hoursBeforeRace: 72, label: '72hr Assessment', action: 'Initial weather review. Brief coaching staff on outlook.' },
-    { hoursBeforeRace: 48, label: '48hr Preliminary', action: 'Communicate preliminary status to teams. Begin contingency planning if needed.' },
-    { hoursBeforeRace: 24, label: '24hr Go/No-Go', action: 'Firm go/no-go decision. Notify all teams and volunteers.' },
-    { hoursBeforeRace: 2.5, label: 'Morning-of', action: 'Final conditions check. Confirm course is safe. Brief event staff.' },
-    { hoursBeforeRace: 0, label: 'Race Start', action: 'Active monitoring. Lightning detection on. Course marshals deployed.' }
+    { hoursBeforeRace: 72, label: '72hr Check-in', action: 'Suggested: review the forecast and brief coaching staff on the outlook.' },
+    { hoursBeforeRace: 48, label: '48hr Check-in', action: 'Suggested: share the outlook with teams. NICA training advises aiming for 48 hours notice to teams and families if an event weekend is cancelled.' },
+    { hoursBeforeRace: 24, label: '24hr Check-in', action: 'Suggested: update teams and volunteers. Florida says the call often cannot be made until race day.' },
+    { hoursBeforeRace: 2.5, label: 'Morning-of', action: 'Suggested: final conditions check with event staff. Florida announces changes on the league website, the PA system and social media.' },
+    { hoursBeforeRace: 0, label: 'Race Start', action: 'Watch lightning and NWS alerts through the event.' }
 ];
 
 /**
@@ -34,9 +39,9 @@ export function getCurrentDecisionWindow(race, now = new Date()) {
 
     if (hoursUntil <= 0) return 4;        // Race Start
     if (hoursUntil <= 2.5) return 3;      // Morning-of
-    if (hoursUntil <= 24) return 2;       // 24hr Go/No-Go
-    if (hoursUntil <= 48) return 1;       // 48hr Preliminary
-    if (hoursUntil <= 72) return 0;       // 72hr Assessment
+    if (hoursUntil <= 24) return 2;       // 24hr Check-in
+    if (hoursUntil <= 48) return 1;       // 48hr Check-in
+    if (hoursUntil <= 72) return 0;       // 72hr Check-in
     return -1;                             // Before any milestone
 }
 
@@ -135,7 +140,7 @@ export function renderDecisionTimeline(container, race, riskData, weatherData) {
     container.innerHTML = `
         <div class="decision-timeline">
             <div class="decision-timeline__header">
-                <div class="decision-timeline__title">Decision Timeline ${renderInfoButton('decisionTimeline')}</div>
+                <div class="decision-timeline__title">Suggested check-ins (dashboard schedule, not league policy) ${renderInfoButton('decisionTimeline')}</div>
                 <div class="decision-timeline__status">
                     <span class="dt-status-badge dt-status-badge--${riskLevel}">${riskBadgeText}</span>
                     <span class="decision-timeline__summary">${riskSummary}</span>

@@ -1,8 +1,11 @@
 /**
- * Lightning Monitor widget — real-time strike counter with NICA 30-min countdown
+ * Lightning Monitor widget: real-time strike counter with the NICA 30-minute countdown.
+ * Detected lightning within 10 miles is ORANGE in NICA's matrix (stop and shelter).
+ * The widget stays visually urgent; only the risk level is ORANGE rather than RED.
  */
 
 import { LIGHTNING_MONITOR } from '../config/constants.js';
+import { renderInfoButton, setupInfoButtons } from './infoButton.js';
 
 let countdownInterval = null;
 
@@ -57,7 +60,7 @@ export function renderLightningMonitor(container, strikeData, race) {
             stateClass = 'lightning-monitor--clear';
             statusText = 'ALL CLEAR';
             statusDot = 'status-dot--green';
-            countdownHtml = `<div class="lightning-monitor__clear-msg">30-min wait complete. Activity may resume.</div>`;
+            countdownHtml = `<div class="lightning-monitor__clear-msg">30-min wait complete. Racing resumes once the league director and core staff have conferred.</div>`;
         }
     }
 
@@ -67,6 +70,7 @@ export function renderLightningMonitor(container, strikeData, race) {
                 <div class="lightning-monitor__title">
                     <span class="status-dot ${statusDot}"></span>
                     <span>Lightning Monitor</span>
+                    ${renderInfoButton('lightningMonitor')}
                     <span class="lightning-monitor__beta-badge">BETA</span>
                     ${hasActiveStrikes ? '<span class="lightning-monitor__live-badge">LIVE</span>' : ''}
                 </div>
@@ -111,6 +115,8 @@ export function renderLightningMonitor(container, strikeData, race) {
             `}
         </div>
     `;
+
+    setupInfoButtons(container);
 
     // Start countdown timer if needed
     stopCountdownTimer();

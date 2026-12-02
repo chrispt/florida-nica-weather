@@ -27,8 +27,8 @@ No test framework, linter, or formatter is configured.
 ### Key Modules
 
 - **`src/config/raceSchedule.js`** — Season schedule with GPS coordinates per venue. **Update this file each season** with new dates/venues.
-- **`src/config/riskAssessment.js`** — Pure scoring functions: `scoreLightning`, `scoreTrailDamage`, `scoreWind`, `scoreHeatRisk`, `scoreHeavyRain`, `scoreAirQuality`. A day's overall = max of all six categories (unweighted). NWS Tornado/Severe Thunderstorm/Flash Flood Warnings during event hours force RED; any Watch guarantees at least ORANGE. Live lightning strikes (within 10 miles) force lightning to 100, but only on an actual event day.
-- **`src/config/constants.js`** — All thresholds (CAPE, WBGT, trail moisture, wind), API URLs, weather code mappings, refresh intervals.
+- **`src/config/riskAssessment.js`** — Pure scoring functions: `scoreLightning`, `scoreTrailDamage`, `scoreWind`, `scoreHeatRisk`, `scoreHeavyRain`, `scoreAirQuality`. A day's overall = max of all six categories (unweighted). NWS alerts during event hours raise the level via the `NWS_ALERT_LEVELS` table (see Weather rules and sources). Live lightning strikes (within 10 miles) put lightning in the ORANGE band, but only on an actual event day.
+- **`src/config/constants.js`** — All thresholds (CAPE, WBGT, trail moisture, wind), `NWS_ALERT_LEVELS`, `NICA_ACTIONS` (action text per hazard and level), API URLs, weather code mappings, refresh intervals.
 - **`src/api/openMeteo.js`** — Open-Meteo forecast API (hourly + daily + 7-day past data + soil moisture). Also 15-min nowcast for races within 2 days.
 - **`src/api/nwsAlerts.js`** — NWS Alerts API integration, filtered to race time windows.
 - **`src/api/openMeteoClimate.js`** — Climate normals for rainfall departure calculation.
@@ -47,9 +47,49 @@ No test framework, linter, or formatter is configured.
 
 `src/ui/attentionStrip.js` renders into `#attention-strip` at the top of the page: upcoming or active events that are YELLOW or worse, or have an NWS alert during event hours, sorted worst first then by date. Clicking one selects that event. Shows a single quiet line when nothing qualifies.
 
-### Policy wording
+### Weather rules and sources
 
-Action and policy strings follow the NICA "Weather Reference & Assessment Process" matrix, the NICA "Inclement Weather Training" and the Florida weather policy (lightning within 10 miles pauses activity 30 minutes and each strike resets it; restart is decided by league staff; the land manager makes the trail-damage call; decisions are joint by League Director, Event Director and Chief Course Marshal). Do not invent policy.
+Official sources (every threshold, level and action must come from one of these):
+
+- MATRIX: NICA Weather Reference & Assessment Process for NICA Coaches & Staff, https://docs.google.com/document/d/1o-LLglfCam2ACy-SzAx5rGiaxd3cmpkYuEr6iW0D4dY (links the hazard fact sheets: thunderstorms, heat, wind, air quality, rainfall accumulation, heavy rain, tropical, cold)
+- Training: NICA Inclement Weather Training, https://docs.google.com/document/d/1e8Rp-B9zwIhGvWWI2z4-gY5UNtK_bbtg0InUlOwwAsU
+- FL policy: Florida Weather and Refund Policy, https://floridamtb.org/weather-and-refund-policy/
+
+**Rule: any new threshold or action must cite one of these sources in a code comment, or be labeled a dashboard estimate (heuristic) in the UI and the comment.** Never present dashboard logic as league policy. Cite the document name and section in comments.
+
+NICA has four levels per hazard: GREEN, YELLOW, ORANGE, RED. ORANGE is where the stop, evacuate and modify actions live.
+
+**Official (from the sources):**
+- Heat Index 95 / 100 / 105 F, with the matrix actions. ORANGE adds the Training Scenario 2 option to modify races to 50% of the planned distance. RED is delay until below 105 F, cancel if expected to stay above 105 F for the whole activity.
+- Wind 25 mph (40 km/h) YELLOW, above 35 mph (56 km/h) RED. NICA does not say sustained or gust; the dashboard applies it to sustained wind. ORANGE (temporary high winds) cannot be observed from a forecast.
+- AQI 50 / 100 / 150. ORANGE cancels competitive activity, so a race is effectively canceled.
+- Heavy rain rate 0.01 / 0.20 / 0.40 in/hr (YELLOW starts at any forecast rate of 0.01 in/hr). Florida policy wins on the RED action: "we do not cancel because of rain"; league staff and land managers decide.
+- Live lightning within 10 miles is **ORANGE** (trails evacuated, attendees seek shelter), with a 30-minute wait after the last strike and a clock reset on each strike (Training). Florida: racing resumes once the league director and core staff have conferred.
+- Forecast lightning: a forecast alone reaches YELLOW ("high confidence that a storm will affect the venue") or RED ("prolonged thunderstorms expected"). ORANGE needs detected lightning or an NWS warning.
+- NWS alert mapping (`NWS_ALERT_LEVELS`), applied only when the alert overlaps event hours, raising the level to at least the mapped level and never lowering it:
+
+| NWS alert | Level |
+|---|---|
+| Tornado Warning | RED |
+| Severe Thunderstorm Warning | ORANGE |
+| Tornado Watch | ORANGE |
+| Severe Thunderstorm Watch | YELLOW |
+| Flash Flood Warning | RED (fact sheets say "for a creek/river that flows in or near the trail system", which the dashboard cannot check) |
+| Flash Flood Watch | YELLOW |
+| High Wind Warning | RED |
+| Wind Advisory | YELLOW |
+
+**Dashboard estimates (heuristics, not league policy):**
+- Forecast lightning signals: thunderstorm weather codes, precip probability, CAPE, lifted index. Forecast-only lightning is capped at YELLOW, except RED when codes 95/96/99 cover 3 or more consecutive event hours on a day (the 3-hour "prolonged" rule is a heuristic, `FORECAST_LIGHTNING.PROLONGED_HOURS`).
+- Wind gust thresholds (`GUST_ADVISORY_KMH`, `GUST_WARNING_KMH`).
+- Trail damage, soil moisture, 7-day rain and climate departure. NICA defers to a venue rain threshold set by the local trail manager and Florida to land managers.
+- The 0-100 scores, the overall level and the worst-of combination (NICA gives each hazard its own code).
+- The 72/48/24-hour and morning-of check-ins (suggested schedule only). Official facts: NICA advises aiming for 48 hours notice if a weekend is cancelled; Florida says the call often cannot be made until race day.
+- WBGT (not NICA policy; not displayed).
+
+Not tracked: tropical storms (NICA's NHC forecast-cone rule), cold weather, SPC High Risk outlook. The UI tells staff to check nhc.noaa.gov.
+
+Lightning distance: national measures 10 miles from the venue, Florida from the Pit area. The dashboard uses venue coordinates.
 
 ### Auto-Refresh
 
@@ -65,8 +105,8 @@ Unit preferences (temp/speed) persist to localStorage. Risk notification prefere
 
 ## Domain Context
 
-- NICA weather policy: Lightning within 10 miles stops activity; 30-min wait after last strike before resuming
+- NICA weather policy: Lightning within 10 miles is ORANGE (trails evacuated, shelter); 30-min wait after last strike, each new strike resets the clock; Florida restarts once the league director and core staff confer
 - Races are typically 2-day events (Saturday setup/pre-ride, Sunday racing) with race hours 8am-4pm
-- Trail conditions matter significantly — Florida sandy soil saturates differently than clay; soil moisture thresholds are tuned for this
-- WBGT (Wet Bulb Globe Temperature) thresholds follow NICA heat safety guidelines
+- Trail conditions matter significantly. Florida sandy soil saturates differently than clay; the dashboard's soil moisture thresholds are tuned for this and are dashboard estimates, not league policy
+- NICA heat rules use the NWS Heat Index, not WBGT
 - The dashboard supports deep-linking to specific races via URL hash

@@ -41,7 +41,7 @@ export function setNotificationPrefs(prefs) {
 
 /**
  * Get previous risk levels from localStorage
- * @returns {Object} - { [raceId]: 'GREEN'|'YELLOW'|'RED' }
+ * @returns {Object} - { [raceId]: 'GREEN'|'YELLOW'|'ORANGE'|'RED' }
  */
 export function getPreviousRiskLevels() {
     try {
@@ -63,7 +63,7 @@ export function savePreviousRiskLevels(levels) {
 /**
  * Check for risk level transitions
  * @param {Object} riskData - { [raceId]: {level, ...} }
- * @param {Object} previousLevels - { [raceId]: 'GREEN'|'YELLOW'|'RED' }
+ * @param {Object} previousLevels - { [raceId]: 'GREEN'|'YELLOW'|'ORANGE'|'RED' }
  * @returns {Array<{raceId, raceName, from, to}>}
  */
 export function checkForRiskTransitions(riskData, previousLevels) {
