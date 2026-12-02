@@ -10,6 +10,7 @@ import { renderNowcastWidget } from './nowcastWidget.js';
 import { renderAQIWidget } from './aqiWidget.js';
 import { getRaceHourlyWindow } from '../config/riskAssessment.js';
 import { renderInfoButton, setupInfoButtons } from './infoButton.js';
+import { getLocalDateStr, getWallDateStr, getEventDates } from '../utils/dateUtils.js';
 
 function formatWidgetDate(date) {
     return date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
@@ -315,7 +316,7 @@ function findCurrentHour(hourly, now) {
 function compute7DayRainHistory(weatherData, raceDateStr) {
     const days = [];
     const now = new Date();
-    const today = now.toISOString().slice(0, 10);
+    const today = getLocalDateStr(now);
 
     if (weatherData.daily) {
         for (const d of weatherData.daily) {
@@ -346,7 +347,7 @@ function getLatestSoilMoisture(hourly) {
 
 function getRaceDaySummary(weatherData, race) {
     const raceHours = weatherData.hourly.filter(h => {
-        const dateStr = h.time.toISOString().slice(0, 10);
+        const dateStr = getWallDateStr(h.time);
         return dateStr >= race.dates.start && dateStr <= race.dates.end;
     });
 
@@ -383,19 +384,14 @@ function getRaceDayCards(weatherData, race) {
     if (!weatherData.daily) return [];
 
     const raceDates = new Set();
-    let d = new Date(race.dates.start + 'T12:00:00');
-    const end = new Date(race.dates.end + 'T12:00:00');
-    while (d <= end) {
-        raceDates.add(d.toISOString().slice(0, 10));
-        d.setDate(d.getDate() + 1);
-    }
+    for (const date of getEventDates(race)) raceDates.add(date);
 
     return weatherData.daily
         .filter(day => raceDates.has(day.date))
         .map(day => {
             // Get hourly data for this day to find max apparent temp and max UV
             const dayHours = weatherData.hourly.filter(h =>
-                h.time.toISOString().slice(0, 10) === day.date
+                getWallDateStr(h.time) === day.date
             );
             const maxApparentTemp = dayHours.length > 0
                 ? Math.max(...dayHours.map(h => h.apparentTemperature ?? -Infinity))

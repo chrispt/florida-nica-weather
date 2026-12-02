@@ -3,13 +3,16 @@
  */
 
 import { STORAGE_KEYS } from '../config/constants.js';
+import store from '../state/store.js';
 
 /**
  * Initialize notification preferences from localStorage
  * @returns {{enabled: boolean, transitions: string[]}}
  */
 export function initNotifications() {
-    return getNotificationPrefs();
+    const prefs = getNotificationPrefs();
+    store.set('notificationPrefs', prefs);
+    return prefs;
 }
 
 /**
@@ -32,6 +35,8 @@ export function setNotificationPrefs(prefs) {
     try {
         localStorage.setItem(STORAGE_KEYS.NOTIFICATION_PREFS, JSON.stringify(prefs));
     } catch (e) { /* ignore */ }
+    // Keep the store in step with what the bell saves; dispatch reads prefs from the store
+    store.set('notificationPrefs', { ...prefs });
 }
 
 /**

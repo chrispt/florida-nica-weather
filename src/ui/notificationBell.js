@@ -7,6 +7,7 @@ import {
 } from '../notifications/notificationManager.js';
 
 let recentTransitions = [];
+let outsideClickBound = false;
 
 /**
  * Add a transition to the recent history (max 10)
@@ -86,14 +87,20 @@ export function renderNotificationBell(container) {
         bell.setAttribute('aria-expanded', isOpen);
     });
 
-    // Close dropdown on outside click
-    function closeDropdown(e) {
-        if (!dropdown.contains(e.target) && e.target !== bell) {
-            dropdown.classList.add('hidden');
-            bell.setAttribute('aria-expanded', 'false');
-        }
+    // Close dropdown on outside click. Bound once; it looks up the current elements
+    // each time because every render replaces them.
+    if (!outsideClickBound) {
+        outsideClickBound = true;
+        document.addEventListener('click', (e) => {
+            const dd = document.getElementById('notif-dropdown');
+            const btn = document.getElementById('notif-bell-toggle');
+            if (!dd || !btn) return;
+            if (!dd.contains(e.target) && e.target !== btn) {
+                dd.classList.add('hidden');
+                btn.setAttribute('aria-expanded', 'false');
+            }
+        });
     }
-    document.addEventListener('click', closeDropdown);
 
     // Prevent dropdown click from closing
     dropdown.addEventListener('click', (e) => e.stopPropagation());

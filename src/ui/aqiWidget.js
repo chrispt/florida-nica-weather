@@ -4,6 +4,7 @@
 
 import { AQI_THRESHOLDS, NICA_ACTIONS } from '../config/constants.js';
 import { renderInfoButton } from './infoButton.js';
+import { getWallDateStr } from '../utils/dateUtils.js';
 
 /**
  * Render the AQI widget
@@ -18,7 +19,7 @@ export function renderAQIWidget(aqiData, race) {
     const { start: startHour, end: endHour } = race.raceHours;
     const raceAQI = aqiData.filter(d => {
         if (d.aqi == null) return false;
-        const dateStr = d.time.toISOString().slice(0, 10);
+        const dateStr = getWallDateStr(d.time);
         const hour = d.time.getHours();
         return dateStr >= race.dates.start && dateStr <= race.dates.end && hour >= startHour && hour <= endHour;
     });
@@ -78,7 +79,7 @@ function getAQICategory(aqi) {
         return {
             label: 'Unhealthy',
             color: 'var(--risk-red)',
-            recommendation: 'Air quality is unhealthy. All outdoor activity should be canceled.',
+            recommendation: 'Air quality is unhealthy. Activity is canceled.',
             nicaAction: NICA_ACTIONS.aqi.RED
         };
     }
@@ -86,7 +87,7 @@ function getAQICategory(aqi) {
         return {
             label: 'Unhealthy for Sensitive',
             color: 'var(--risk-orange)',
-            recommendation: 'Sensitive individuals should limit prolonged exertion. Competitive events should be canceled.',
+            recommendation: 'Sensitive individuals should limit prolonged exertion. Competitive activities canceled. Non-competitive activity duration and intensity reduced.',
             nicaAction: NICA_ACTIONS.aqi.ORANGE
         };
     }

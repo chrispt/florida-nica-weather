@@ -2,41 +2,76 @@
  * Share Status — shareable race status via URL hash and clipboard
  */
 
-import { RACES } from '../config/raceSchedule.js';
-import { formatRaceDates, formatForecastOpenDate } from '../utils/dateUtils.js';
+import { RACES, CONFERENCE_LABELS } from '../config/raceSchedule.js';
+import { formatRaceDates, formatForecastOpenDate, formatHour12, EVENT_TIMEZONE } from '../utils/dateUtils.js';
+import { describeDayHazard } from '../config/riskAssessment.js';
 
 /**
- * Generate formatted status text for clipboard sharing
+ * Generate plain-text status for pasting into a group text.
+ * @param {Array} alerts - NWS alerts already filtered to event hours
  */
-export function generateStatusText(race, riskData, weatherData) {
+export function generateStatusText(race, riskData, weatherData, alerts = []) {
+    const typeLabel = race.eventType === 'race' ? 'Race' : 'Adventure Day';
     const lines = [];
-    lines.push(`Florida NICA Race Weather Status`);
-    lines.push(`================================`);
-    lines.push(`Race: ${race.name}`);
+    lines.push('Florida NICA Weather Status');
+    lines.push(`${typeLabel}: ${race.name}`);
+    lines.push(`Conference: ${CONFERENCE_LABELS[race.conference]}`);
     lines.push(`Venue: ${race.venue}, ${race.city}, ${race.state}`);
     lines.push(`Date: ${formatRaceDates(race)}`);
+    if (race.hoursConfirmed === false) {
+        lines.push(`Event hours ${formatHour12(race.raceHours.start)} to ${formatHour12(race.raceHours.end)} (tentative)`);
+    }
     lines.push('');
 
     if (riskData && riskData.forecastAvailable === false) {
-        lines.push(`Risk Level: Not yet available (hourly forecast opens ${formatForecastOpenDate(race)})`);
+        lines.push(`Risk: not yet available (hourly forecast opens ${formatForecastOpenDate(race)})`);
     } else if (riskData) {
-        lines.push(`Risk Level: ${riskData.level} (Score: ${riskData.overall}/100)`);
-        lines.push(`Assessment: ${riskData.summary}`);
+        lines.push(`Overall: ${riskData.level} (${riskData.overall}/100)`);
+        lines.push(riskData.summary);
         lines.push('');
-        lines.push(`Key Factors:`);
-        lines.push(`  Lightning: ${riskData.lightning}/100`);
-        lines.push(`  Trail Damage: ${riskData.trailDamage}/100`);
-        lines.push(`  Wind: ${riskData.wind}/100`);
-        if (riskData.heat !== undefined) {
-            lines.push(`  Heat: ${riskData.heat}/100`);
+        for (const day of riskData.days || []) {
+            if (!day.forecastAvailable) {
+                lines.push(`${day.label}: no forecast yet`);
+                continue;
+            }
+            const hazard = describeDayHazard(day);
+            lines.push(`${day.label}: ${day.level}${hazard ? `, ${hazard}` : ''}`);
+        }
+
+        // Heavy rain and air quality only when they are what sets the level
+        const drivers = [];
+        if (riskData.overall > 25) {
+            if (riskData.heavyRain === riskData.overall) {
+                const h = riskData.heavyRainDetails;
+                drivers.push(`Heavy rain: up to ${(h.maxRainRateMmHr / 25.4).toFixed(2)} in/hr`);
+            }
+            if (riskData.aqi === riskData.overall) {
+                drivers.push(`Air quality: peak AQI ${riskData.aqiDetails.peakAQI}`);
+            }
+        }
+        if (drivers.length) {
+            lines.push('');
+            lines.push(...drivers);
         }
     }
 
+    if (alerts.length > 0) {
+        lines.push('');
+        lines.push('Active NWS alerts during event hours:');
+        for (const a of alerts) {
+            const until = a.expires
+                ? ` until ${a.expires.toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit', hour12: true, timeZone: EVENT_TIMEZONE })}`
+                : '';
+            lines.push(`  ${a.event}${until}`);
+        }
+    }
+
+    const dataTime = weatherData?.fetchedAt || new Date();
     lines.push('');
-    lines.push(`Last updated: ${new Date().toLocaleString('en-US')}`);
+    lines.push(`Data as of: ${dataTime.toLocaleString('en-US', { timeZone: EVENT_TIMEZONE })} ET`);
     lines.push(`Dashboard: ${window.location.origin}${window.location.pathname}#race=${race.id}`);
 
-    return lines.join('\n');
+    return lines.join(String.fromCharCode(10));
 }
 
 /**
@@ -69,8 +104,9 @@ export function readRaceFromURL() {
  * @param {object} race
  * @param {object} riskData
  * @param {object} weatherData
+ * @param {Array} alerts - NWS alerts filtered to event hours
  */
-export function renderShareButton(container, race, riskData, weatherData) {
+export function renderShareButton(container, race, riskData, weatherData, alerts = []) {
     if (!container) return;
 
     // Check if share button already exists
@@ -88,7 +124,7 @@ export function renderShareButton(container, race, riskData, weatherData) {
 
     newBtn.addEventListener('click', async (e) => {
         e.stopPropagation();
-        const text = generateStatusText(race, riskData, weatherData);
+        const text = generateStatusText(race, riskData, weatherData, alerts);
 
         try {
             await navigator.clipboard.writeText(text);

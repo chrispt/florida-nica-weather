@@ -6,7 +6,7 @@
 
 import { RACES, CONFERENCE_LABELS } from '../config/raceSchedule.js';
 import { FORECAST_HORIZON_DAYS } from '../config/constants.js';
-import { getRaceStatus, formatRaceDates } from '../utils/dateUtils.js';
+import { getRaceStatus, formatRaceDates, getLocalDateStr } from '../utils/dateUtils.js';
 import store from '../state/store.js';
 
 const DAY_MS = 86400000;
@@ -24,7 +24,7 @@ const escapeHtml = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<'
 export function renderSeasonTimeline(container, onRaceClick, now = new Date()) {
     if (RACES.length === 0) { container.innerHTML = ''; return; }
 
-    const todayIso = now.toISOString().slice(0, 10);
+    const todayIso = getLocalDateStr(now);
     const today = dayNumber(todayIso);
     const first = Math.min(...RACES.map(r => dayNumber(r.dates.start)));
     const last = Math.max(...RACES.map(r => dayNumber(r.dates.end)));

@@ -5,7 +5,10 @@
  *   GREEN  0-25   — No concerns
  *   YELLOW 25-50  — Monitor closely
  *   ORANGE 50-75  — Caution: activity may need modification
- *   RED    75-100 — Likely cancellation
+ *   RED    75-100: Hold: league staff decision required
+ *
+ * Overall risk is the worst single event day. Each day is scored over its own
+ * race hours; see assessRaceRisk.
  */
 
 import {
@@ -16,6 +19,10 @@ import {
     AQI_THRESHOLDS, NICA_ACTIONS
 } from './constants.js';
 import { calculateHeatIndex, celsiusToFahrenheit } from '../utils/heatIndex.js';
+import {
+    getLocalDateStr, getWallDateStr, getEventDates, getEventDayLabel,
+    getEventDayWindow, formatHour12
+} from '../utils/dateUtils.js';
 
 /**
  * Lightning risk from thunderstorm codes + precip probability + CAPE during race hours
@@ -87,7 +94,9 @@ export function scoreLightning(raceHourlyData) {
 }
 
 /**
- * Trail damage risk from cumulative rain, soil moisture, and forecast rain
+ * Trail damage risk from cumulative rain, soil moisture, and forecast rain.
+ * raceDateStr is the single event day being scored (its own preceding 7 days and its own rain).
+ * The land manager makes the actual trail call; this is advisory.
  */
 export function scoreTrailDamage(weatherData, raceDateStr, climateDeparture = null) {
     const details = { pastRain7d: 0, avgSoilMoisture: 0, raceDayRain: 0, maxHourlyRain: 0, climateDeparture, nicaAction: '' };
@@ -131,10 +140,7 @@ export function scoreTrailDamage(weatherData, raceDateStr, climateDeparture = nu
 
     // 3. Forecast rain on race day
     const raceDayRain = weatherData.hourly
-        .filter(h => {
-            const hDate = h.time.toISOString().slice(0, 10);
-            return hDate === raceDateStr;
-        })
+        .filter(h => getWallDateStr(h.time) === raceDateStr)
         .reduce((sum, h) => sum + (h.precipitation || 0), 0);
     details.raceDayRain = Math.round(raceDayRain);
 
@@ -147,10 +153,7 @@ export function scoreTrailDamage(weatherData, raceDateStr, climateDeparture = nu
     // 4. Rain intensity
     const maxHourlyRain = Math.max(
         ...weatherData.hourly
-            .filter(h => {
-                const hDate = h.time.toISOString().slice(0, 10);
-                return hDate === raceDateStr;
-            })
+            .filter(h => getWallDateStr(h.time) === raceDateStr)
             .map(h => h.precipitation || 0),
         0
     );
@@ -294,7 +297,7 @@ export function scoreHeavyRain(raceHourlyData) {
 /**
  * Air quality risk from AQI data during race hours
  */
-export function scoreAirQuality(aqiData, race) {
+export function scoreAirQuality(aqiData, race, onlyDate = null) {
     const details = { peakAQI: 0, peakHour: null, nicaAction: '' };
     if (!aqiData || aqiData.length === 0) return { score: 0, details };
 
@@ -305,8 +308,9 @@ export function scoreAirQuality(aqiData, race) {
 
     const raceAQI = aqiData.filter(d => {
         if (d.aqi == null) return false;
-        const dateStr = d.time.toISOString().slice(0, 10);
+        const dateStr = getWallDateStr(d.time);
         const hour = d.time.getHours();
+        if (onlyDate && dateStr !== onlyDate) return false;
         return dateStr >= startDate && dateStr <= endDate && hour >= startHour && hour <= endHour;
     });
 
@@ -344,50 +348,66 @@ export function scoreAirQuality(aqiData, race) {
     return { score, details };
 }
 
+/** Level for a 0-100 score. Boundaries are exclusive: 25 is GREEN, 50 is YELLOW, 75 is ORANGE. */
+export function levelFromScore(score) {
+    if (score > RISK_THRESHOLDS.ORANGE_MAX) return 'RED';
+    if (score > RISK_THRESHOLDS.YELLOW_MAX) return 'ORANGE';
+    if (score > RISK_THRESHOLDS.GREEN_MAX) return 'YELLOW';
+    return 'GREEN';
+}
+
+/** Display names for risk categories */
+export const FACTOR_LABELS = {
+    lightning: 'lightning',
+    heavyRain: 'heavy rain',
+    wind: 'wind',
+    heat: 'heat',
+    aqi: 'air quality',
+    trailDamage: 'trail damage'
+};
+
+// Tie-break order when two categories have the same score: safety hazards first
+const FACTOR_ORDER = ['lightning', 'heavyRain', 'wind', 'heat', 'aqi', 'trailDamage'];
+
+/** The category with the highest score, or null when all are zero */
+export function getTopFactor(scores) {
+    let top = null;
+    let topScore = 0;
+    for (const f of FACTOR_ORDER) {
+        const v = scores[f] || 0;
+        if (v > topScore) { top = f; topScore = v; }
+    }
+    return top;
+}
+
 /**
  * Compute overall risk and level from individual scores
- * Overall = max of ALL categories (no weighting — NICA treats all equally)
+ * Overall = max of ALL categories (no weighting, NICA treats all equally)
  */
 export function computeOverallRisk(scores) {
     const { lightning = 0, trailDamage = 0, wind = 0, heat = 0, heavyRain = 0, aqi = 0 } = scores;
     const overall = Math.round(Math.max(lightning, trailDamage, wind, heat, heavyRain, aqi));
-
-    let level;
-    if (overall > RISK_THRESHOLDS.ORANGE_MAX) {
-        level = 'RED';
-    } else if (overall > RISK_THRESHOLDS.YELLOW_MAX) {
-        level = 'ORANGE';
-    } else if (overall > RISK_THRESHOLDS.GREEN_MAX) {
-        level = 'YELLOW';
-    } else {
-        level = 'GREEN';
-    }
-
-    return { overall, level };
+    return { overall, level: levelFromScore(overall) };
 }
 
 /**
  * Get risk summary text for a given level
  */
 export function getRiskSummary(level, scores) {
-    const { lightning = 0, trailDamage = 0, wind = 0, heat = 0, heavyRain = 0, aqi = 0 } = scores;
-    const factors = [];
-    if (lightning > 25) factors.push('lightning');
-    if (trailDamage > 25) factors.push('trail damage');
-    if (wind > 25) factors.push('wind');
-    if (heat > 25) factors.push('heat');
-    if (heavyRain > 25) factors.push('heavy rain');
-    if (aqi > 25) factors.push('air quality');
+    const factors = FACTOR_ORDER
+        .filter(f => (scores[f] || 0) > RISK_THRESHOLDS.GREEN_MAX)
+        .map(f => FACTOR_LABELS[f]);
+    const list = factors.join(', ');
 
     switch (level) {
         case 'GREEN':
-            return 'Conditions look good for racing';
+            return 'No significant weather concerns forecast';
         case 'YELLOW':
-            return `Monitor: ${factors.join(', ') || 'conditions may change'}`;
+            return `Monitor: ${list || 'conditions may change'}`;
         case 'ORANGE':
-            return `Caution: ${factors.join(', ') || 'conditions'} — activity may need modification`;
+            return `Caution: ${list || 'conditions'}. Activity may need to be modified`;
         case 'RED':
-            return `High risk: ${factors.join(', ') || 'severe conditions expected'}`;
+            return `Hold: league staff decision required (${list || 'severe conditions expected'})`;
         default:
             return 'Unable to assess';
     }
@@ -395,7 +415,8 @@ export function getRiskSummary(level, scores) {
 
 /**
  * Apply NWS alert overrides
- * Warnings → force RED, Watches → force ORANGE minimum
+ * Warnings force RED (stop activity, shelter). Watches guarantee at least ORANGE.
+ * Works on a whole-event result or on a single day's result (anything with overall and level).
  */
 export function applyNWSOverrides(riskResult, alerts) {
     if (!alerts || alerts.length === 0) return riskResult;
@@ -410,23 +431,24 @@ export function applyNWSOverrides(riskResult, alerts) {
             ...riskResult,
             overall: 100,
             level: 'RED',
-            summary: `NWS ${autoRedAlerts[0].event} active — race cancellation required`,
+            summary: `NWS ${autoRedAlerts[0].event} in effect during event hours: trails evacuated, attendees seek shelter. League staff decide next steps`,
             nwsOverride: true,
             nwsOverrideEvent: autoRedAlerts[0].event
         };
     }
 
-    // Check for ORANGE overrides (Watches)
+    // Check for ORANGE overrides (Watches). ORANGE needs a score above YELLOW_MAX, so any
+    // score at or below it (including exactly 50) is raised.
     const autoOrangeAlerts = alerts.filter(a =>
         NWS_AUTO_ORANGE_EVENTS.includes(a.event)
     );
 
-    if (autoOrangeAlerts.length > 0 && riskResult.overall < 50) {
+    if (autoOrangeAlerts.length > 0 && riskResult.overall <= RISK_THRESHOLDS.YELLOW_MAX) {
         return {
             ...riskResult,
-            overall: Math.max(riskResult.overall, 60),
-            level: riskResult.level === 'GREEN' || riskResult.level === 'YELLOW' ? 'ORANGE' : riskResult.level,
-            summary: `NWS ${autoOrangeAlerts[0].event} active — enhanced monitoring required`,
+            overall: RISK_THRESHOLDS.YELLOW_MAX + 10,
+            level: 'ORANGE',
+            summary: `NWS ${autoOrangeAlerts[0].event} active: communicate with your team to adjust as needed`,
             nwsOverride: true,
             nwsOverrideEvent: autoOrangeAlerts[0].event
         };
@@ -435,41 +457,87 @@ export function applyNWSOverrides(riskResult, alerts) {
     return riskResult;
 }
 
+// NICA Inclement Weather Training: strikes within 10 miles pause all activities for 30 minutes and each new strike
+// resets the clock. Florida policy: racing resumes after the league director and core staff confer.
+const LIGHTNING_STRIKE_ACTION = 'Lightning within 10 miles: all activities paused for 30 minutes. Each new strike within 10 miles resets the clock. League staff decide restart.';
+
 /**
- * Full risk assessment for a single race
+ * Hourly breakdown for one event day: for every category that has a time-of-day
+ * dimension, the first and last hour at or above YELLOW. Each hour is scored on its
+ * own, so this is an approximation of when the day's score is being driven.
+ * Trail damage is not hourly and is not included.
+ * @returns {{ hazardWindows: Array, hazard: object|null }}
  */
-export function assessRaceRisk(weatherData, race, alerts = [], climateDeparture = null, aqiData = null, lightningStrikeData = null) {
-    if (!weatherData || !weatherData.hourly) {
-        return {
-            lightning: 0, trailDamage: 0, wind: 0, heat: 0, heavyRain: 0, aqi: 0,
-            overall: 0, level: 'GREEN',
-            // A zero here means "no data", not "no risk". UI must not present it as a score.
-            forecastAvailable: false,
-            summary: 'No weather data available',
-            lightningDetails: { thunderstormHours: 0, maxPrecipProb: 0, rainHours: 0, capeMax: 0, liftedIndexMin: null, nicaAction: '' },
-            trailDamageDetails: { pastRain7d: 0, avgSoilMoisture: 0, raceDayRain: 0, maxHourlyRain: 0, climateDeparture: null, nicaAction: '' },
-            windDetails: { maxSustained: 0, maxGust: 0, nicaAction: '' },
-            heatDetails: { peakHeatIndex_F: null, peakHour: null, nicaAction: '' },
-            heavyRainDetails: { maxRainRateMmHr: 0, maxRainRateHour: null, nicaAction: '' },
-            aqiDetails: { peakAQI: 0, peakHour: null, nicaAction: '' }
-        };
+function computeHazardWindows(hours, race, date, aqiData) {
+    const aqiByHour = new Map();
+    if (aqiData) {
+        for (const d of aqiData) {
+            if (d.aqi != null) aqiByHour.set(`${getWallDateStr(d.time)}T${d.time.getHours()}`, d);
+        }
     }
 
-    // Get hourly data for race day(s) during race hours
-    const raceHourlyData = getRaceHourlyWindow(weatherData, race);
+    const windows = {};
+    for (const h of hours) {
+        const hour = h.time.getHours();
+        const aqiEntry = aqiByHour.get(`${date}T${hour}`);
+        const hourly = {
+            lightning: scoreLightning([h]).score,
+            heavyRain: scoreHeavyRain([h]).score,
+            wind: scoreWind([h]).score,
+            heat: scoreHeatRisk([h]).score,
+            aqi: aqiEntry ? scoreAirQuality([aqiEntry], race, date).score : 0
+        };
+        for (const factor of Object.keys(hourly)) {
+            const score = hourly[factor];
+            if (score <= RISK_THRESHOLDS.GREEN_MAX) continue;
+            const w = windows[factor] || (windows[factor] = { factor, startHour: hour, endHour: hour, peakScore: 0 });
+            w.startHour = Math.min(w.startHour, hour);
+            w.endHour = Math.max(w.endHour, hour);
+            w.peakScore = Math.max(w.peakScore, score);
+        }
+    }
 
-    const lightningResult = scoreLightning(raceHourlyData);
-    const trailResult = scoreTrailDamage(weatherData, race.dates.start, climateDeparture);
-    const windResult = scoreWind(raceHourlyData);
-    const heatResult = scoreHeatRisk(raceHourlyData);
-    const heavyRainResult = scoreHeavyRain(raceHourlyData);
-    const aqiResult = scoreAirQuality(aqiData, race);
+    const hazardWindows = Object.values(windows)
+        .map(w => ({ ...w, label: FACTOR_LABELS[w.factor], level: levelFromScore(w.peakScore) }))
+        .sort((a, b) => b.peakScore - a.peakScore || FACTOR_ORDER.indexOf(a.factor) - FACTOR_ORDER.indexOf(b.factor));
 
-    // Real-time lightning strike override
-    if (lightningStrikeData && lightningStrikeData.dangerCount > 0) {
+    const hazard = hazardWindows.length === 0 ? null : {
+        factor: hazardWindows[0].factor,
+        label: hazardWindows[0].label,
+        startHour: Math.min(...hazardWindows.map(w => w.startHour)),
+        endHour: Math.max(...hazardWindows.map(w => w.endHour))
+    };
+
+    return { hazardWindows, hazard };
+}
+
+/**
+ * Full assessment of one event day over that day's race hours.
+ */
+function assessEventDay(weatherData, race, date, climateDeparture, aqiData, strikeData, today, alerts) {
+    const label = getEventDayLabel(race, date);
+    const hours = getRaceHourlyWindow(weatherData, race, date);
+
+    if (hours.length === 0) {
+        // Beyond the forecast horizon: nothing to score. null, not GREEN.
+        return { date, label, forecastAvailable: false, level: null, overall: null, scores: null, details: null, hazardWindows: [], hazard: null, driver: null, liveStrike: false, alertEvents: [] };
+    }
+
+    const lightningResult = scoreLightning(hours);
+    const trailResult = scoreTrailDamage(weatherData, date, climateDeparture);
+    const windResult = scoreWind(hours);
+    const heatResult = scoreHeatRisk(hours);
+    const heavyRainResult = scoreHeavyRain(hours);
+    const aqiResult = scoreAirQuality(aqiData, race, date);
+
+    // Real-time strikes only describe right now, so they only apply to today's event day.
+    // A strike the day before an event must not turn tomorrow's score RED.
+    const liveStrike = date === today && !!strikeData && strikeData.dangerCount > 0;
+    if (liveStrike) {
         lightningResult.score = 100;
-        lightningResult.details.realTimeStrikes = lightningStrikeData.dangerCount;
-        lightningResult.details.closestStrikeMiles = lightningStrikeData.closestStrike?.distanceMiles || null;
+        lightningResult.details.realTimeStrikes = strikeData.dangerCount;
+        lightningResult.details.closestStrikeMiles = strikeData.closestStrike?.distanceMiles || null;
+        lightningResult.details.nicaAction = LIGHTNING_STRIKE_ACTION;
     }
 
     const scores = {
@@ -481,40 +549,152 @@ export function assessRaceRisk(weatherData, race, alerts = [], climateDeparture 
         aqi: aqiResult.score
     };
 
-    const { overall, level } = computeOverallRisk(scores);
-    const summary = getRiskSummary(level, scores);
+    let { overall, level } = computeOverallRisk(scores);
+    let summary = liveStrike ? LIGHTNING_STRIKE_ACTION : getRiskSummary(level, scores);
 
-    // Empty when the race starts beyond the forecast horizon. Every scorer then
-    // sees no hours and returns 0, which would otherwise read as a confident GREEN.
-    const forecastAvailable = raceHourlyData.length > 0;
+    const dayAlerts = alerts.filter(a => {
+        const w = getEventDayWindow(race, date);
+        return (a.onset || new Date(0)) <= w.end && (a.expires || new Date('2099-12-31')) >= w.start;
+    });
+    const overridden = applyNWSOverrides({ overall, level, summary }, dayAlerts);
+    ({ overall, level, summary } = overridden);
+
+    const { hazardWindows, hazard } = computeHazardWindows(hours, race, date, aqiData);
+
+    return {
+        date, label, forecastAvailable: true,
+        level, overall, summary, scores,
+        details: {
+            lightning: lightningResult.details,
+            trailDamage: trailResult.details,
+            wind: windResult.details,
+            heat: heatResult.details,
+            heavyRain: heavyRainResult.details,
+            aqi: aqiResult.details
+        },
+        hazardWindows, hazard,
+        driver: getTopFactor(scores),
+        liveStrike,
+        nwsOverride: !!overridden.nwsOverride,
+        nwsOverrideEvent: overridden.nwsOverrideEvent || null,
+        alertEvents: dayAlerts.map(a => a.event)
+    };
+}
+
+/**
+ * Short phrase for what drives a day and when, e.g. "lightning 1 pm to 4 pm".
+ * Empty string when the day is GREEN or has no forecast.
+ */
+export function describeDayHazard(day) {
+    if (!day || !day.forecastAvailable || day.level === 'GREEN') return '';
+    if (day.liveStrike) return 'live lightning within 10 miles';
+    if (day.nwsOverride && day.nwsOverrideEvent) return `NWS ${day.nwsOverrideEvent}`;
+    if (!day.driver) return '';
+    const label = FACTOR_LABELS[day.driver];
+    const w = day.hazardWindows.find(x => x.factor === day.driver);
+    if (!w) return label;
+    return w.startHour === w.endHour
+        ? `${label} ${formatHour12(w.startHour)}`
+        : `${label} ${formatHour12(w.startHour)} to ${formatHour12(w.endHour)}`;
+}
+
+const EMPTY_DETAILS = {
+    lightningDetails: { thunderstormHours: 0, maxPrecipProb: 0, rainHours: 0, capeMax: 0, liftedIndexMin: null, nicaAction: '' },
+    trailDamageDetails: { pastRain7d: 0, avgSoilMoisture: 0, raceDayRain: 0, maxHourlyRain: 0, climateDeparture: null, nicaAction: '' },
+    windDetails: { maxSustained: 0, maxGust: 0, nicaAction: '' },
+    heatDetails: { peakHeatIndex_F: null, peakHour: null, nicaAction: '' },
+    heavyRainDetails: { maxRainRateMmHr: 0, maxRainRateHour: null, nicaAction: '' },
+    aqiDetails: { peakAQI: 0, peakHour: null, nicaAction: '' }
+};
+
+/**
+ * Full risk assessment for a single event.
+ *
+ * Every event day is scored separately over that day's race hours. The event's overall
+ * score is the worst day, so Saturday pre-ride and Sunday racing can differ, and the
+ * result keeps its original flat shape (per-category scores, details, overall, level)
+ * for existing callers. Per-category scores are the maximum across days, and each
+ * category's details come from the day that produced that maximum. The per-day
+ * breakdown is in `days`.
+ *
+ * `alerts` should already be filtered to event hours (see filterAlertsForRaceWindow).
+ * `now` decides which day, if any, real-time lightning strikes apply to.
+ */
+export function assessRaceRisk(weatherData, race, alerts = [], climateDeparture = null, aqiData = null, lightningStrikeData = null, now = new Date()) {
+    if (!weatherData || !weatherData.hourly) {
+        return {
+            lightning: 0, trailDamage: 0, wind: 0, heat: 0, heavyRain: 0, aqi: 0,
+            overall: 0, level: 'GREEN',
+            // A zero here means "no data", not "no risk". UI must not present it as a score.
+            forecastAvailable: false,
+            summary: 'No weather data available',
+            days: [],
+            ...EMPTY_DETAILS
+        };
+    }
+
+    const today = getLocalDateStr(now);
+    const days = getEventDates(race).map(date =>
+        assessEventDay(weatherData, race, date, climateDeparture, aqiData, lightningStrikeData, today, alerts));
+    const scored = days.filter(d => d.forecastAvailable);
+
+    // Empty when the event starts beyond the forecast horizon. Every scorer would
+    // return 0, which would otherwise read as a confident GREEN.
+    const forecastAvailable = scored.length > 0;
+
+    const scores = { lightning: 0, trailDamage: 0, wind: 0, heat: 0, heavyRain: 0, aqi: 0 };
+    const details = { ...EMPTY_DETAILS };
+    const detailKey = { lightning: 'lightningDetails', trailDamage: 'trailDamageDetails', wind: 'windDetails', heat: 'heatDetails', heavyRain: 'heavyRainDetails', aqi: 'aqiDetails' };
+    for (const cat of Object.keys(scores)) {
+        let best = null;
+        for (const d of scored) {
+            if (best === null || d.scores[cat] >= best.scores[cat]) best = d;
+        }
+        if (best) {
+            scores[cat] = best.scores[cat];
+            details[detailKey[cat]] = best.details[cat];
+        }
+    }
+
+    // Worst day wins; on a tie the later day (racing day) wins
+    let worst = null;
+    for (const d of scored) {
+        if (worst === null || d.overall >= worst.overall) worst = d;
+    }
 
     let result = {
-        ...scores, overall, level, summary, forecastAvailable,
-        lightningDetails: lightningResult.details,
-        trailDamageDetails: trailResult.details,
-        windDetails: windResult.details,
-        heatDetails: heatResult.details,
-        heavyRainDetails: heavyRainResult.details,
-        aqiDetails: aqiResult.details
+        ...scores,
+        overall: worst ? worst.overall : 0,
+        level: worst ? worst.level : 'GREEN',
+        summary: worst ? worst.summary : 'No forecast available yet',
+        forecastAvailable,
+        worstDate: worst ? worst.date : null,
+        days,
+        ...details
     };
+    if (worst?.nwsOverride) {
+        result.nwsOverride = true;
+        result.nwsOverrideEvent = worst.nwsOverrideEvent;
+    }
 
-    // Apply NWS overrides
+    // Whole-event override covers alerts that do not fall inside a scored day
     result = applyNWSOverrides(result, alerts);
 
     return result;
 }
 
 /**
- * Extract hourly data for race hours (both days of a 2-day event)
+ * Extract hourly data for race hours (every day of the event, or one day if onlyDate is given)
  */
-export function getRaceHourlyWindow(weatherData, race) {
+export function getRaceHourlyWindow(weatherData, race, onlyDate = null) {
     const startDate = race.dates.start;
     const endDate = race.dates.end;
     const { start: startHour, end: endHour } = race.raceHours;
 
     return weatherData.hourly.filter(h => {
-        const dateStr = h.time.toISOString().slice(0, 10);
+        const dateStr = getWallDateStr(h.time);
         const hour = h.time.getHours();
+        if (onlyDate && dateStr !== onlyDate) return false;
         return dateStr >= startDate && dateStr <= endDate && hour >= startHour && hour <= endHour;
     });
 }

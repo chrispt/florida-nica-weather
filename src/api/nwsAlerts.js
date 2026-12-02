@@ -4,6 +4,7 @@
  */
 
 import { NWS_ALERTS_BASE, NWS_USER_AGENT } from '../config/constants.js';
+import { getEventDates, getEventDayWindow } from '../utils/dateUtils.js';
 
 /**
  * Fetch active NWS alerts for a lat/lon point
@@ -59,21 +60,19 @@ function transformAlert(feature) {
 }
 
 /**
- * Check if any alerts overlap with a race window
+ * Keep alerts that overlap the actual event hours: raceHours on each event day.
+ * An overnight warning that expires before activities start does not count, and
+ * neither does one that falls in the gap between event days.
  * @param {Array} alerts
- * @param {string} startDateStr - YYYY-MM-DD
- * @param {string} endDateStr - YYYY-MM-DD
- * @param {{start: number, end: number}} raceHours
- * @returns {Array} alerts that overlap with the race window
+ * @param {object} race - needs dates {start, end} and raceHours {start, end}
+ * @returns {Array} alerts that overlap at least one event-day window
  */
-export function filterAlertsForRaceWindow(alerts, startDateStr, endDateStr, raceHours) {
-    const raceStart = new Date(`${startDateStr}T${String(raceHours.start).padStart(2, '0')}:00:00`);
-    const raceEnd = new Date(`${endDateStr}T${String(raceHours.end).padStart(2, '0')}:00:00`);
+export function filterAlertsForRaceWindow(alerts, race) {
+    const windows = getEventDates(race).map(date => getEventDayWindow(race, date));
 
     return alerts.filter(alert => {
         const alertStart = alert.onset || new Date(0);
         const alertEnd = alert.expires || new Date('2099-12-31');
-        // Check overlap: alert overlaps race if alert starts before race ends AND alert ends after race starts
-        return alertStart <= raceEnd && alertEnd >= raceStart;
+        return windows.some(w => alertStart <= w.end && alertEnd >= w.start);
     });
 }

@@ -4,7 +4,8 @@
  */
 
 import { RISK_THRESHOLDS, TRAIL_THRESHOLDS } from '../config/constants.js';
-import { getForecastConfidence, formatForecastOpenDate } from '../utils/dateUtils.js';
+import { getForecastConfidence, formatForecastOpenDate, formatHour12 } from '../utils/dateUtils.js';
+import { describeDayHazard } from '../config/riskAssessment.js';
 import { convertWindSpeed, formatWindSpeed, formatPrecipitation } from '../utils/formatting.js';
 import { renderInfoButton, setupInfoButtons } from './infoButton.js';
 
@@ -39,7 +40,7 @@ export function renderRiskBanner(container, risk, race) {
     const { level, overall, summary, lightning, trailDamage, wind, heat, heavyRain, aqi,
         lightningDetails, trailDamageDetails, windDetails, heatDetails,
         heavyRainDetails, aqiDetails,
-        nwsOverride, nwsOverrideEvent } = risk;
+        nwsOverride, nwsOverrideEvent, days } = risk;
 
     const confidence = race ? getForecastConfidence(race) : null;
 
@@ -50,7 +51,7 @@ export function renderRiskBanner(container, risk, race) {
     container.innerHTML = `
         <div class="risk-banner risk-banner--${level}" id="risk-banner-toggle" role="region" aria-label="Race risk assessment">
             <div class="risk-banner__header">
-                <span class="risk-banner__level">${level} — Race Risk</span>
+                <span class="risk-banner__level">${level}: Weather Risk</span>
                 <span class="risk-banner__score-group">
                     <span class="risk-banner__score">${overall}</span>
                     ${renderInfoButton('riskBanner')}
@@ -58,6 +59,8 @@ export function renderRiskBanner(container, risk, race) {
             </div>
             <div class="risk-banner__summary">${summary}</div>
             ${nwsOverrideBadge}
+            ${renderDayRows(days)}
+            ${renderHoursNote(race)}
             ${confidence ? `<div class="confidence-tag confidence-tag--${confidence.level}">Forecast: ${confidence.label}${confidence.days > 0 ? ` (${confidence.days}-day)` : ''}</div>` : ''}
             <div class="risk-banner__details" id="risk-details">
                 <div class="risk-banner__factors">
@@ -89,6 +92,30 @@ export function renderRiskBanner(container, risk, race) {
         hintText.textContent = isExpanded ? 'Tap to collapse' : 'Tap for risk details';
         expandBtn.setAttribute('aria-expanded', isExpanded);
     });
+}
+
+/**
+ * One compact row per event day, e.g. "Sun racing: ORANGE, lightning 1 pm to 4 pm"
+ */
+function renderDayRows(days) {
+    if (!days || days.length === 0) return '';
+    const rows = days.map(day => {
+        if (!day.forecastAvailable) {
+            return `<div class="risk-day risk-day--none"><span class="risk-day__label">${day.label}:</span> <span class="risk-day__hazard">no forecast yet</span></div>`;
+        }
+        const hazard = describeDayHazard(day);
+        return `<div class="risk-day risk-day--${day.level}"><span class="risk-day__label">${day.label}:</span> <span class="risk-day__level">${day.level}</span>${hazard ? `<span class="risk-day__hazard">, ${hazard}</span>` : ''}</div>`;
+    }).join('');
+    return `<div class="risk-days">${rows}</div>`;
+}
+
+/**
+ * Event hours are a typical-schedule assumption until the flyer confirms them
+ */
+function renderHoursNote(race) {
+    if (!race || race.hoursConfirmed !== false) return '';
+    const { start, end } = race.raceHours;
+    return `<div class="risk-hours-note">Event hours ${formatHour12(start)} to ${formatHour12(end)} (tentative, confirm with event flyer)</div>`;
 }
 
 function renderFactor(label, score, bullets, nicaAction) {
@@ -151,7 +178,7 @@ function renderTrailBullets(details) {
     if (details.avgSoilMoisture > 0) {
         items.push(`Soil moisture: ${(details.avgSoilMoisture * 100).toFixed(0)}% (threshold ${(TRAIL_THRESHOLDS.SOIL_MOISTURE_HIGH * 100).toFixed(0)}%)`);
     }
-    items.push(`Race day forecast: ${formatPrecipitation(details.raceDayRain)}`);
+    items.push(`Event day forecast: ${formatPrecipitation(details.raceDayRain)}`);
     if (details.climateDeparture != null) {
         const sign = details.climateDeparture >= 0 ? '+' : '';
         const color = details.climateDeparture > 50 ? 'var(--risk-red)' : details.climateDeparture < -20 ? 'var(--risk-green)' : 'inherit';

@@ -9,7 +9,7 @@ import { fetchNWSAlerts, filterAlertsForRaceWindow } from './api/nwsAlerts.js';
 import { fetchClimatePrecipNormal } from './api/openMeteoClimate.js';
 import { fetchAirQuality } from './api/openMeteoAirQuality.js';
 import { assessRaceRisk } from './config/riskAssessment.js';
-import { findNextRace, isRaceDay, getRemainingRaces, daysUntilRace } from './utils/dateUtils.js';
+import { findNextRace, isRaceDay, getRemainingRaces, isEventActiveOrWithin } from './utils/dateUtils.js';
 import { formatRelativeTime } from './utils/formatting.js';
 import { renderHero, destroyHero } from './ui/heroView.js';
 import { renderRiskBanner } from './ui/riskBanner.js';
@@ -17,6 +17,7 @@ import { renderWeatherDetails } from './ui/weatherDetailView.js';
 import { renderHourlyTimeline } from './ui/hourlyTimeline.js';
 import { renderAllRaces } from './ui/allRacesView.js';
 import { renderAlertsBanner } from './ui/alertsBanner.js';
+import { renderAttentionStrip } from './ui/attentionStrip.js';
 import { renderDecisionTimeline } from './ui/decisionTimeline.js';
 import { renderShareButton, updateURLHash, readRaceFromURL } from './ui/shareStatus.js';
 import { renderNotificationBell, addRecentTransition } from './ui/notificationBell.js';
@@ -36,6 +37,7 @@ import { renderLightningMonitor, destroyLightningMonitor } from './ui/lightningM
 const heroContainer = document.getElementById('hero');
 const riskContainer = document.getElementById('risk-banner');
 const alertsContainer = document.getElementById('nws-alerts');
+const attentionContainer = document.getElementById('attention-strip');
 const timelineContainer = document.getElementById('decision-timeline');
 const weatherContainer = document.getElementById('weather-details');
 const hourlyContainer = document.getElementById('hourly-timeline');
@@ -50,6 +52,7 @@ const themeToggleContainer = document.getElementById('theme-toggle');
 const lightningMonitorContainer = document.getElementById('lightning-monitor');
 
 let refreshTimer = null;
+let lastFetchTicker = null;
 
 // Back to top button
 const backToTopBtn = createBackToTopButton();
@@ -108,7 +111,8 @@ async function init() {
     }
 
     // Initialize notifications
-    initNotifications();
+    // Mirror the saved preferences into the store; shouldNotify reads them from there
+    store.set('notificationPrefs', initNotifications());
     renderNotificationBell(notifBellContainer);
 
     // Unit toggle
@@ -143,7 +147,7 @@ async function init() {
         if (weatherData) {
             const alertsDataForRace = store.get('alertsData')[race.id];
             const alerts = alertsDataForRace
-                ? filterAlertsForRaceWindow(alertsDataForRace.alerts, race.dates.start, race.dates.end, race.raceHours)
+                ? filterAlertsForRaceWindow(alertsDataForRace.alerts, race)
                 : [];
             const riskData = { ...store.get('riskData') };
             const climateDeparture = riskData[race.id]?.trailDamageDetails?.climateDeparture || null;
@@ -160,8 +164,8 @@ async function init() {
     // Activate lightning monitor if race is close enough
     activateLightningMonitorIfNeeded();
 
-    // Start auto-refresh
-    startAutoRefresh();
+    // Start auto-refresh (also re-armed after every fetch)
+    scheduleNextRefresh();
 }
 
 /**
@@ -183,7 +187,6 @@ async function fetchAllWeatherData() {
         // Parallel-fetch weather, NWS alerts, climate normals, and nowcast per race
         const results = await Promise.allSettled(
             racesToFetch.map(async (race) => {
-                const days = daysUntilRace(race);
 
                 // Fetch weather + alerts + climate + AQI in parallel
                 const fetches = [
@@ -194,7 +197,8 @@ async function fetchAllWeatherData() {
                 ];
 
                 // Conditionally fetch nowcast for nearby races
-                if (days >= 0 && days <= NOWCAST_PROXIMITY_DAYS) {
+                // Through the last event day, not just until the first one starts
+                if (isEventActiveOrWithin(race, NOWCAST_PROXIMITY_DAYS)) {
                     fetches.push(fetchNowcast(race.lat, race.lon));
                 }
 
@@ -264,7 +268,7 @@ async function fetchAllWeatherData() {
             // Risk assessment with alerts, climate, AQI, and real-time lightning context
             if (weatherData[race.id]) {
                 const alerts = alertsData[race.id]
-                    ? filterAlertsForRaceWindow(alertsData[race.id].alerts, race.dates.start, race.dates.end, race.raceHours)
+                    ? filterAlertsForRaceWindow(alertsData[race.id].alerts, race)
                     : [];
                 const strikeData = getLightningStrikeData(race.id);
                 riskData[race.id] = assessRaceRisk(weatherData[race.id], race, alerts, climateDeparture, aqiData[race.id] || null, strikeData);
@@ -300,6 +304,7 @@ async function fetchAllWeatherData() {
         renderActiveRace();
         renderAllRaces(allRacesContainer, handleRaceClick);
         renderRaceSelector(raceSelectorContainer, handleRaceClick);
+        renderAttentionStrip(attentionContainer, handleRaceClick);
         renderNotificationBell(notifBellContainer);
 
     } catch (err) {
@@ -314,6 +319,9 @@ async function fetchAllWeatherData() {
         refreshBtn.disabled = false;
         refreshBtn.classList.remove('spinning');
     }
+
+    // Re-pick the interval each time so a tab left open overnight speeds up on event day
+    scheduleNextRefresh();
 }
 
 /**
@@ -362,7 +370,10 @@ function renderActiveRace() {
     renderHourlyTimeline(hourlyContainer, weatherData, race);
 
     // Share button in the risk banner header area
-    renderShareButton(riskContainer, race, riskData, weatherData);
+    const eventAlerts = alertsDataForRace
+        ? filterAlertsForRaceWindow(alertsDataForRace.alerts, race)
+        : [];
+    renderShareButton(riskContainer, race, riskData, weatherData, eventAlerts);
 }
 
 /**
@@ -373,6 +384,7 @@ function handleRaceClick(raceId) {
     renderActiveRace();
     renderAllRaces(allRacesContainer, handleRaceClick);
     renderRaceSelector(raceSelectorContainer, handleRaceClick);
+    renderAttentionStrip(attentionContainer, handleRaceClick);
 
     // Switch lightning monitor to new race
     activateLightningMonitorIfNeeded();
@@ -394,8 +406,8 @@ function activateLightningMonitorIfNeeded() {
         return;
     }
 
-    const days = daysUntilRace(race);
-    if (days <= LIGHTNING_MONITOR.ACTIVATION_DAYS && days >= 0) {
+    // From ACTIVATION_DAYS before the event through its last day
+    if (isEventActiveOrWithin(race, LIGHTNING_MONITOR.ACTIVATION_DAYS)) {
         startLightningMonitor(race);
         // Render initial state
         const strikeData = getLightningStrikeData(race.id);
@@ -408,29 +420,28 @@ function activateLightningMonitorIfNeeded() {
 }
 
 /**
- * Auto-refresh on interval (faster on race days)
+ * Schedule the next refresh (faster on event days). Called after every fetch, so the
+ * interval is re-evaluated each cycle instead of being fixed at page load.
  */
-function startAutoRefresh() {
-    if (refreshTimer) clearInterval(refreshTimer);
+function scheduleNextRefresh() {
+    if (refreshTimer) clearTimeout(refreshTimer);
 
     const interval = isRaceDay() ? REFRESH_INTERVAL_RACEDAY : REFRESH_INTERVAL_NORMAL;
-    refreshTimer = setInterval(() => {
+    refreshTimer = setTimeout(() => {
         fetchAllWeatherData();
     }, interval);
 }
 
 function updateLastFetchDisplay() {
-    const lastFetch = store.get('lastFetchTime');
-    if (lastUpdateEl && lastFetch) {
-        lastUpdateEl.textContent = `Updated ${formatRelativeTime(lastFetch)}`;
-    }
+    const render = () => {
+        const t = store.get('lastFetchTime');
+        if (lastUpdateEl && t) lastUpdateEl.textContent = `Updated ${formatRelativeTime(t)}`;
+    };
+    render();
 
-    // Keep updating the relative time
-    if (lastUpdateEl) {
-        setInterval(() => {
-            const t = store.get('lastFetchTime');
-            if (t) lastUpdateEl.textContent = `Updated ${formatRelativeTime(t)}`;
-        }, 30000);
+    // One ticker for the life of the page keeps the relative time current
+    if (lastUpdateEl && !lastFetchTicker) {
+        lastFetchTicker = setInterval(render, 30000);
     }
 }
 

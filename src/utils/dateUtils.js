@@ -5,11 +5,121 @@
 import { RACES } from '../config/raceSchedule.js';
 import { FORECAST_HORIZON_DAYS } from '../config/constants.js';
 
+/** All Florida venues are scheduled in Eastern time. */
+export const EVENT_TIMEZONE = 'America/New_York';
+
+const DAY_MS = 86400000;
+const dateFormatter = new Intl.DateTimeFormat('en-CA', {
+    timeZone: EVENT_TIMEZONE, year: 'numeric', month: '2-digit', day: '2-digit'
+});
+const partsFormatter = new Intl.DateTimeFormat('en-US', {
+    timeZone: EVENT_TIMEZONE, hourCycle: 'h23',
+    year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit'
+});
+
+/**
+ * Today's calendar date (YYYY-MM-DD) in Eastern time.
+ * Never use toISOString() for "today": after 7-8 pm Eastern it is already tomorrow in UTC.
+ */
+export function getLocalDateStr(now = new Date()) {
+    return dateFormatter.format(now);
+}
+
+/**
+ * Calendar date (YYYY-MM-DD) of an hourly forecast timestamp.
+ * Open-Meteo returns venue wall-clock times with no offset, which the browser parses as
+ * local time, so the local getters give back the venue's own date and hour.
+ */
+export function getWallDateStr(date) {
+    const y = date.getFullYear();
+    const m = String(date.getMonth() + 1).padStart(2, '0');
+    const d = String(date.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+}
+
+/** Whole days from date string a to date string b (b - a). */
+export function dayDiff(a, b) {
+    const [ay, am, ad] = a.split('-').map(Number);
+    const [by, bm, bd] = b.split('-').map(Number);
+    return Math.round((Date.UTC(by, bm - 1, bd) - Date.UTC(ay, am - 1, ad)) / DAY_MS);
+}
+
+/** Add whole days to a YYYY-MM-DD string. */
+export function addDays(dateStr, n) {
+    const [y, m, d] = dateStr.split('-').map(Number);
+    return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
+}
+
+/**
+ * The real instant for a given Eastern wall-clock date and hour.
+ * Independent of the viewer's own timezone.
+ */
+export function easternInstant(dateStr, hour = 0) {
+    const [y, m, d] = dateStr.split('-').map(Number);
+    const wallAsUtc = Date.UTC(y, m - 1, d, hour);
+    let guess = wallAsUtc;
+    // Two passes settle the offset, including across a DST change
+    for (let i = 0; i < 2; i++) {
+        const p = Object.fromEntries(partsFormatter.formatToParts(new Date(guess)).map(x => [x.type, x.value]));
+        const shown = Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second);
+        guess += wallAsUtc - shown;
+    }
+    return new Date(guess);
+}
+
+/**
+ * Racing day: the last day of the event (Sunday for a 2-day event, the only day for
+ * a single-day event). Saturday of a 2-day event is setup and pre-ride.
+ */
+export function getRacingDay(race) {
+    return race.dates.end;
+}
+
+/** Every calendar date of an event, in order. */
+export function getEventDates(race) {
+    const dates = [];
+    for (let d = race.dates.start; d <= race.dates.end; d = addDays(d, 1)) dates.push(d);
+    return dates;
+}
+
+/** Real start and end instants of an event day's racing hours. */
+export function getEventDayWindow(race, dateStr) {
+    return {
+        start: easternInstant(dateStr, race.raceHours.start),
+        end: easternInstant(dateStr, race.raceHours.end)
+    };
+}
+
+/** Clock hour (0-23) as "8 am" / "1 pm". */
+export function formatHour12(hour) {
+    const h = ((hour % 24) + 24) % 24;
+    const suffix = h < 12 ? 'am' : 'pm';
+    const twelve = h % 12 === 0 ? 12 : h % 12;
+    return `${twelve} ${suffix}`;
+}
+
+/** Short weekday name for a YYYY-MM-DD date ("Sat"). */
+export function weekdayShort(dateStr) {
+    return new Date(dateStr + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' });
+}
+
+/**
+ * Label for one day of an event. Multi-day events: first day is "pre-ride", last day
+ * is "racing" (e.g. "Sat pre-ride", "Sun racing"). Single-day events: just the weekday.
+ */
+export function getEventDayLabel(race, dateStr) {
+    const wd = weekdayShort(dateStr);
+    if (race.dates.start === race.dates.end) return wd;
+    if (dateStr === race.dates.start) return `${wd} pre-ride`;
+    if (dateStr === race.dates.end) return `${wd} racing`;
+    return wd;
+}
+
 /**
  * Find the next upcoming race (or currently active race)
  */
 export function findNextRace(now = new Date()) {
-    const today = now.toISOString().slice(0, 10);
+    const today = getLocalDateStr(now);
 
     // First check if we're on a race day
     const activeRace = RACES.find(r => today >= r.dates.start && today <= r.dates.end);
@@ -24,7 +134,7 @@ export function findNextRace(now = new Date()) {
  * Check if today is a race day for any race
  */
 export function isRaceDay(now = new Date()) {
-    const today = now.toISOString().slice(0, 10);
+    const today = getLocalDateStr(now);
     return RACES.some(r => today >= r.dates.start && today <= r.dates.end);
 }
 
@@ -32,7 +142,7 @@ export function isRaceDay(now = new Date()) {
  * Check if a specific race is happening today
  */
 export function isRaceDayForRace(race, now = new Date()) {
-    const today = now.toISOString().slice(0, 10);
+    const today = getLocalDateStr(now);
     return today >= race.dates.start && today <= race.dates.end;
 }
 
@@ -40,18 +150,19 @@ export function isRaceDayForRace(race, now = new Date()) {
  * Get race status: 'past', 'active', 'upcoming'
  */
 export function getRaceStatus(race, now = new Date()) {
-    const today = now.toISOString().slice(0, 10);
+    const today = getLocalDateStr(now);
     if (today > race.dates.end) return 'past';
     if (today >= race.dates.start && today <= race.dates.end) return 'active';
     return 'upcoming';
 }
 
 /**
- * Calculate countdown to a race start date
+ * Calculate countdown to the start of racing
  * @returns {{ days: number, hours: number, minutes: number, seconds: number, total: number }}
  */
 export function getCountdown(race, now = new Date()) {
-    const raceStart = new Date(race.dates.start + 'T08:00:00');
+    // Count down to the start of racing (the racing day at the event's start hour)
+    const raceStart = easternInstant(getRacingDay(race), race.raceHours.start);
     const diff = raceStart - now;
 
     if (diff <= 0) return { days: 0, hours: 0, minutes: 0, seconds: 0, total: 0 };
@@ -99,18 +210,31 @@ export function formatRaceDates(race) {
  * Get all remaining (upcoming + active) races
  */
 export function getRemainingRaces(now = new Date()) {
-    const today = now.toISOString().slice(0, 10);
+    const today = getLocalDateStr(now);
     return RACES.filter(r => r.dates.end >= today);
 }
 
 /**
- * Days until race start
+ * Days until the first day of the event (negative once it has started).
+ * On the second day of a 2-day event this is -1. For "is the event happening" checks
+ * use isEventActiveOrWithin or daysUntilEventEnd instead.
  */
 export function daysUntilRace(race, now = new Date()) {
-    const raceStart = new Date(race.dates.start + 'T00:00:00');
-    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const diff = raceStart - today;
-    return Math.ceil(diff / (1000 * 60 * 60 * 24));
+    return dayDiff(getLocalDateStr(now), race.dates.start);
+}
+
+/**
+ * Days until the last day of the event (0 on the final day, negative once over).
+ */
+export function daysUntilEventEnd(race, now = new Date()) {
+    return dayDiff(getLocalDateStr(now), race.dates.end);
+}
+
+/**
+ * True while the event is under way (any event day) or starts within n days.
+ */
+export function isEventActiveOrWithin(race, n, now = new Date()) {
+    return daysUntilEventEnd(race, now) >= 0 && daysUntilRace(race, now) <= n;
 }
 
 /**
