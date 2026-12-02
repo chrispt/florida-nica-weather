@@ -22,12 +22,12 @@ No test framework, linter, or formatter is configured.
 
 1. `src/main.js` orchestrates: finds next race → parallel-fetches weather for all remaining races → runs risk assessment → renders UI
 2. Weather data flows through a centralized **Store** (`src/state/store.js`) — a simple pub/sub state container keyed by race ID
-3. Risk scores (0-100) are computed per-category by pure functions in `src/config/riskAssessment.js`, then mapped to GREEN (<30) / YELLOW (30-60) / RED (>60) levels
+3. Risk scores (0-100) are computed per-category by pure functions in `src/config/riskAssessment.js`, then mapped to four levels: GREEN (0-25) / YELLOW (26-50) / ORANGE (51-75) / RED (76-100). Boundaries are exclusive (25 is GREEN, 50 is YELLOW, 75 is ORANGE). Scoring is per event day, see Per-day scoring below.
 
 ### Key Modules
 
 - **`src/config/raceSchedule.js`** — Season schedule with GPS coordinates per venue. **Update this file each season** with new dates/venues.
-- **`src/config/riskAssessment.js`** — Pure scoring functions: `scoreLightning`, `scoreTrailDamage`, `scoreWind`, `scoreHeatRisk`. Overall = max(lightning, trailDamage, wind×0.5, heat). NWS alerts (Tornado/Severe Thunderstorm Warning) auto-override to RED.
+- **`src/config/riskAssessment.js`** — Pure scoring functions: `scoreLightning`, `scoreTrailDamage`, `scoreWind`, `scoreHeatRisk`, `scoreHeavyRain`, `scoreAirQuality`. A day's overall = max of all six categories (unweighted). NWS Tornado/Severe Thunderstorm/Flash Flood Warnings during event hours force RED; any Watch guarantees at least ORANGE. Live lightning strikes (within 10 miles) force lightning to 100, but only on an actual event day.
 - **`src/config/constants.js`** — All thresholds (CAPE, WBGT, trail moisture, wind), API URLs, weather code mappings, refresh intervals.
 - **`src/api/openMeteo.js`** — Open-Meteo forecast API (hourly + daily + 7-day past data + soil moisture). Also 15-min nowcast for races within 2 days.
 - **`src/api/nwsAlerts.js`** — NWS Alerts API integration, filtered to race time windows.
@@ -39,9 +39,21 @@ No test framework, linter, or formatter is configured.
 - **Open-Meteo** (no API key): Forecasts, nowcast, climate normals
 - **NWS API** (no API key, requires User-Agent header): Active weather alerts
 
+### Per-day scoring
+
+`assessRaceRisk` scores every event day separately over that day's `raceHours`. Event overall = worst day (ties go to the later, racing day). The return value keeps its flat shape (per-category max across days, plus `overall`, `level`, `summary`, `*Details`) and adds `days: [{date, label, level, overall, scores, hazardWindows, hazard, driver, ...}]`. Labels: "Sat pre-ride" / "Sun racing" for 2-day events, the weekday for single-day events. `hazardWindows` lists, per hourly category, the first and last hour at or above YELLOW. `describeDayHazard(day)` renders it ("lightning 1 pm to 4 pm"). `getRacingDay(race)` (dates.end) anchors the decision timeline and countdown. "Today" is always the Eastern-time date (`getLocalDateStr`), never `toISOString()`. Event-hours alerts only count if they overlap a day's race hours (`filterAlertsForRaceWindow(alerts, race)`). `hoursConfirmed: false` on a race shows a "tentative" note on the risk banner.
+
+### Needs-attention strip
+
+`src/ui/attentionStrip.js` renders into `#attention-strip` at the top of the page: upcoming or active events that are YELLOW or worse, or have an NWS alert during event hours, sorted worst first then by date. Clicking one selects that event. Shows a single quiet line when nothing qualifies.
+
+### Policy wording
+
+Action and policy strings follow the NICA "Weather Reference & Assessment Process" matrix, the NICA "Inclement Weather Training" and the Florida weather policy (lightning within 10 miles pauses activity 30 minutes and each strike resets it; restart is decided by league staff; the land manager makes the trail-damage call; decisions are joint by League Director, Event Director and Chief Course Marshal). Do not invent policy.
+
 ### Auto-Refresh
 
-Normal: 15 min. Race day: 5 min. Configurable in `src/config/constants.js`.
+Normal: 15 min. Race day: 5 min (re-evaluated after every fetch). Configurable in `src/config/constants.js`.
 
 ### State Persistence
 
