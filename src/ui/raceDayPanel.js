@@ -158,9 +158,10 @@ export function buildLightningHtml(strikeData, now = new Date()) {
                         30-minute wait: <span class="rdp-timer">${formatMMSS(state.remainingSec)}</span> remaining.
                     </div>
                     <div class="rdp-lightning__sub">Each new strike within 10 miles resets the clock.</div>
-                    <!-- Staff action: NICA Inclement Weather Training (lightning within 10 miles)
-                         and matrix ORANGE (trails evacuated, attendees seek shelter). The roles are
-                         as given by the league owner from the Training; confirm against the document. -->
+                    <!-- Staff action: NICA Inclement Weather Training, lightning scenario: "the event
+                         director works with CCM to notify all course marshals that the race is stopped
+                         due to weather and to exit the course" and "Infield announcements of a 30-minute
+                         delay and to seek shelter are performed by race announcer". Level: matrix ORANGE. -->
                     <div class="rdp-lightning__action">Per NICA: Event Director and Chief Course Marshal clear the course; announcer calls the 30-minute delay and shelter.</div>
                     ${feedWarn}
                 </div>`;
