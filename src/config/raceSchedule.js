@@ -3,7 +3,8 @@
  * GPS coordinates for each venue for weather API lookups.
  * Update this file each season with new dates/venues.
  *
- * Source: floridamtb.org event calendar (verified 2026-09-21).
+ * Source: floridamtb.org event calendar (verified 2026-09-21; North Adventure
+ * Day date rechecked 2026-12-02).
  * Coordinates are from the league's published street addresses (US Census
  * geocoder); each nwsRadarUrl station is the radar NWS itself reports for
  * that exact point via api.weather.gov/points.
@@ -40,10 +41,12 @@ export const RACES = [
         lat: 29.0742,
         lon: -80.9867,
         radarStation: 'KMLB',
-        // Single-day adventure ride, not a race
+        // Single-day adventure ride, not a race. Moved from Dec 5 to Dec 12 (league
+        // update, confirmed on floridamtb.org 2026-12-02): same day as the South
+        // Adventure Day, with the league crew split between the two venues.
         dates: {
-            start: '2026-12-05',
-            end: '2026-12-05'
+            start: '2026-12-12',
+            end: '2026-12-12'
         },
         // Typical event hours (local time) — used for hourly risk windows
         raceHours: { start: 8, end: 16 },
