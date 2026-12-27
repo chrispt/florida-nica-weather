@@ -40,8 +40,9 @@ export function startLightningMonitor(race) {
     updateStoreConnectionStatus(false);
     connect();
 
-    // Prune expired strikes every 30s
-    pruneTimer = setInterval(pruneExpiredStrikes, 30000);
+    // Prune expired strikes every 30s. Page-level: started once and never stopped, so a
+    // venue the user switched away from still ages out.
+    if (!pruneTimer) pruneTimer = setInterval(pruneExpiredStrikes, 30000);
 
     // Reconnect when tab becomes visible
     document.addEventListener('visibilitychange', handleVisibilityChange);
@@ -57,9 +58,7 @@ export function stopLightningMonitor() {
         ws = null;
     }
     currentRace = null;
-    clearInterval(pruneTimer);
     clearTimeout(reconnectTimer);
-    pruneTimer = null;
     reconnectTimer = null;
     reconnectAttempts = 0;
     document.removeEventListener('visibilitychange', handleVisibilityChange);
@@ -235,22 +234,26 @@ function recomputeStrikeStats(strikes) {
 }
 
 function pruneExpiredStrikes() {
-    if (!currentRace) return;
+    const allStrikes = { ...(store.get('lightningStrikes') || {}) };
+    let changed = false;
 
-    const raceId = currentRace.id;
-    const allStrikes = store.get('lightningStrikes') || {};
-    const existing = allStrikes[raceId];
-    const recent = existing?.recentStrikes || existing?.strikes;
-    if (!existing || !recent || recent.length === 0) return;
+    for (const [raceId, existing] of Object.entries(allStrikes)) {
+        const recent = existing.recentStrikes || existing.strikes;
+        if (!recent || recent.length === 0) continue;
 
-    const updated = recomputeStrikeStats(recent);
-    updated.wsConnected = isMonitorActive();
-    updated.feedDownSince = updated.wsConnected ? null : existing.feedDownSince;
+        const updated = recomputeStrikeStats(recent);
+        // Only the selected venue has a feed
+        updated.wsConnected = String(currentRace?.id) === raceId && isMonitorActive();
+        updated.feedDownSince = updated.wsConnected ? null : existing.feedDownSince;
 
-    // Only update store if strikes were actually pruned
-    if (updated.recentStrikes.length !== recent.length || updated.strikes.length !== existing.strikes.length) {
-        store.set('lightningStrikes', { ...allStrikes, [raceId]: updated });
+        // Only update store if strikes were actually pruned
+        if (updated.recentStrikes.length !== recent.length || updated.strikes.length !== existing.strikes.length) {
+            allStrikes[raceId] = updated;
+            changed = true;
+        }
     }
+
+    if (changed) store.set('lightningStrikes', allStrikes);
 }
 
 function updateStoreConnectionStatus(connected) {

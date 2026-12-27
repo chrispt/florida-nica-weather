@@ -6,14 +6,12 @@
  */
 
 import { RACES, CONFERENCE_LABELS } from '../config/raceSchedule.js';
-import {
-    getRaceStatus, formatRaceDates, getForecastOpenDate, getLocalDateStr, getWallDateStr
-} from '../utils/dateUtils.js';
+import { getRaceStatus, formatRaceDates } from '../utils/dateUtils.js';
 import { filterAlertsForRaceWindow } from '../api/nwsAlerts.js';
 import { describeDayHazard } from '../config/riskAssessment.js';
-import { NWS_ALERT_LEVELS } from '../config/constants.js';
 import store from '../state/store.js';
-import { levelSwatch, eventIssued, issuedItems, renderIssuedNotes, hazardDay } from './penMarks.js';
+import { levelSwatch, eventIssued, renderIssuedNotes, hazardDay } from './penMarks.js';
+import { isWeatherUnknown, areAlertsUnknown, unknownStatus, expiredNote } from './loadStatus.js';
 
 const LEVEL_RANK = { RED: 3, ORANGE: 2, YELLOW: 1 };
 const CONFERENCE_SHORT = { all: 'All', north: 'North', south: 'South' };
@@ -21,22 +19,16 @@ const CONFERENCE_SHORT = { all: 'All', north: 'North', south: 'South' };
 const escapeHtml = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 /** A row for an event whose weather did not load: only what was issued or detected is known. */
-function unknownItem(race, alertsData, strikes, now) {
-    const alerts = alertsData[race.id]
-        ? filterAlertsForRaceWindow(alertsData[race.id].alerts, race)
-        : [];
-    // Strikes describe right now, so they count only on an event day
-    const liveStrike = getRaceStatus(race, now) === 'active' && strikes[race.id]?.dangerCount > 0;
-    const lesser = issuedItems({ alertEvents: alerts.map(a => a.event), liveStrike });
-    const rank = Math.max(0, ...lesser.map(i => LEVEL_RANK[i.level] || 0));
-    const unmapped = alerts.find(a => !NWS_ALERT_LEVELS[a.event]);
+function unknownItem(race, alertsData, strikes, now, alertsMissing) {
+    const { level, items, unmapped } = unknownStatus(race, alertsData, strikes, now);
     return {
-        race, rank, unknown: true,
-        level: Object.keys(LEVEL_RANK).find(l => LEVEL_RANK[l] === rank) || 'GREEN',
+        race, unknown: true, alertsMissing,
+        rank: LEVEL_RANK[level] || 0,
+        level: level || 'GREEN',
         dayLabel: '',
         driver: 'Weather not loaded: status unknown',
-        issued: { solid: false, lesser },
-        alertEvent: unmapped ? unmapped.event : null
+        issued: { solid: false, lesser: items },
+        alertEvent: unmapped ? `${unmapped.event}${expiredNote(unmapped, now)}` : null
     };
 }
 
@@ -46,12 +38,12 @@ function unknownItem(race, alertsData, strikes, now) {
 export function getAttentionItems(riskData, alertsData, now = new Date(),
     { weatherData = {}, strikes = {}, loadFinished = false } = {}) {
     const items = [];
-    const today = getLocalDateStr(now);
     for (const race of RACES) {
         if (getRaceStatus(race, now) === 'past') continue;
+        const alertsMissing = loadFinished && areAlertsUnknown(race, alertsData, weatherData, loadFinished, now);
         // Every remaining event is fetched; only one inside the forecast window should have weather
-        if (loadFinished && !weatherData[race.id] && getWallDateStr(getForecastOpenDate(race)) <= today) {
-            items.push(unknownItem(race, alertsData, strikes, now));
+        if (loadFinished && isWeatherUnknown(race, weatherData, loadFinished, now)) {
+            items.push(unknownItem(race, alertsData, strikes, now, alertsMissing));
             continue;
         }
         const risk = riskData[race.id];
@@ -64,7 +56,7 @@ export function getAttentionItems(riskData, alertsData, now = new Date(),
         const alerts = alertsData[race.id]
             ? filterAlertsForRaceWindow(alertsData[race.id].alerts, race)
             : [];
-        if ((LEVEL_RANK[level] || 0) === 0 && alerts.length === 0) continue;
+        if ((LEVEL_RANK[level] || 0) === 0 && alerts.length === 0 && !alertsMissing) continue;
 
         const worstDay = hasScore && risk.days ? risk.days.find(d => d.date === risk.worstDate) : null;
         // An alert on a day with no forecast set the level, so no scored day is named
@@ -74,10 +66,12 @@ export function getAttentionItems(riskData, alertsData, now = new Date(),
             : worstDay ? describeDayHazard(hazardDay(worstDay)) : '';
         items.push({
             race, level, rank: LEVEL_RANK[level] || 0,
-            dayLabel: !unscored && worstDay && race.dates.start !== race.dates.end ? worstDay.label : '',
+            // A day label names the day that sets the level, so a row with no level has none
+            dayLabel: LEVEL_RANK[level] && !unscored && worstDay && race.dates.start !== race.dates.end ? worstDay.label : '',
             driver,
             issued: hasLevel ? eventIssued(risk) : { solid: false, lesser: [] },
-            alertEvent: alerts.length > 0 ? alerts[0].event : null
+            alertEvent: alerts.length > 0 ? `${alerts[0].event}${expiredNote(alerts[0], now)}` : null,
+            alertsMissing
         });
     }
     items.sort((a, b) => b.rank - a.rank || a.race.dates.start.localeCompare(b.race.dates.start));
@@ -93,7 +87,7 @@ export function renderAttentionStrip(container, onSelect, { loadFinished = false
         weatherData, strikes: store.get('lightningStrikes') || {}, loadFinished
     });
     // When nothing loaded at all, one line says so; only events with an alert or strike get a row
-    if (!hasWeather) items = items.filter(i => !i.unknown || i.rank > 0 || i.alertEvent);
+    if (!hasWeather) items = items.filter(i => !i.unknown || i.issued.lesser.length > 0 || i.alertEvent);
     const noDataMessage = store.get('error') ? 'Weather data could not be loaded. Event status unknown.'
         : 'Loading event status';
 
@@ -104,7 +98,7 @@ export function renderAttentionStrip(container, onSelect, { loadFinished = false
         return;
     }
 
-    const rows = items.map(({ race, level, rank, unknown, dayLabel, driver, issued, alertEvent }) => {
+    const rows = items.map(({ race, level, rank, unknown, dayLabel, driver, issued, alertEvent, alertsMissing }) => {
         const detail = [dayLabel, driver].filter(Boolean).join(': ');
         return `
             <button type="button" class="attention-item attention-item--${rank ? level : 'alert-only'}" data-race-id="${race.id}">
@@ -112,9 +106,10 @@ export function renderAttentionStrip(container, onSelect, { loadFinished = false
                 <span class="race-card__conf race-card__conf--${race.conference}" title="${CONFERENCE_LABELS[race.conference]}">${CONFERENCE_SHORT[race.conference]}</span>
                 <span class="attention-item__date">${formatRaceDates(race)}</span>
                 ${rank && !unknown ? `<span class="attention-item__level">${levelSwatch(level, { solid: issued.solid, seed: race.id })}${level}</span>` : ''}
-                ${rank ? renderIssuedNotes(issued) : ''}
+                ${rank || unknown ? renderIssuedNotes(issued) : ''}
                 ${detail ? `<span class="attention-item__driver">${escapeHtml(detail)}</span>` : ''}
                 ${alertEvent ? `<span class="attention-item__alert" title="${escapeHtml(alertEvent)}">NWS alert</span>` : ''}
+                ${alertsMissing ? '<span class="attention-item__driver">NWS alerts not loaded</span>' : ''}
             </button>`;
     }).join('');
 

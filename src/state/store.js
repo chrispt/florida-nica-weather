@@ -42,6 +42,8 @@ const initialState = {
 
     // UI State
     isLoading: false,
+    // True once a fetch has finished, so missing weather means a failed load, not a pending one
+    loadFinished: false,
     error: null,
 
     // Preferences

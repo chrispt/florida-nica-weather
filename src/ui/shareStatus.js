@@ -3,14 +3,18 @@
  */
 
 import { RACES, CONFERENCE_LABELS } from '../config/raceSchedule.js';
-import { formatRaceDates, formatForecastOpenDate, formatHour12, EVENT_TIMEZONE } from '../utils/dateUtils.js';
+import { formatRaceDates, formatForecastOpenDate, formatHour12, isRaceDayForRace, EVENT_TIMEZONE } from '../utils/dateUtils.js';
 import { describeDayHazard } from '../config/riskAssessment.js';
+import { isDataDue, expiredNote } from './loadStatus.js';
+import store from '../state/store.js';
 
 /**
  * Generate plain-text status for pasting into a group text.
  * @param {Array} alerts - NWS alerts already filtered to event hours
+ * @param {{alertsLoaded?: boolean, liveStrike?: boolean, loadFinished?: boolean}} [status]
  */
-export function generateStatusText(race, riskData, weatherData, alerts = []) {
+export function generateStatusText(race, riskData, weatherData, alerts = [],
+    { alertsLoaded = true, liveStrike = false, loadFinished = true } = {}) {
     const typeLabel = race.eventType === 'race' ? 'Race' : 'Adventure Day';
     const lines = [];
     lines.push('Florida NICA Weather Status');
@@ -23,9 +27,16 @@ export function generateStatusText(race, riskData, weatherData, alerts = []) {
     }
     lines.push('');
 
-    if (riskData && riskData.forecastAvailable === false) {
+    if (!riskData) {
+        lines.push(loadFinished
+            ? 'Risk: STATUS UNKNOWN. Weather did not load. Use another weather source.'
+            : 'Risk: status not known yet, weather is still loading.');
+        if (liveStrike) lines.push('ORANGE: lightning detected within 10 miles (live feed)');
+    } else if (riskData.forecastAvailable === false && riskData.nwsOverride) {
+        lines.push(`Overall: ${riskData.level} (NWS ${riskData.nwsOverrideEvent}). No forecast score yet.`);
+    } else if (riskData.forecastAvailable === false) {
         lines.push(`Risk: not yet available (hourly forecast opens ${formatForecastOpenDate(race)})`);
-    } else if (riskData) {
+    } else {
         lines.push(`Overall: ${riskData.level} (${riskData.overall}/100)`);
         lines.push(riskData.summary);
         lines.push('');
@@ -55,20 +66,27 @@ export function generateStatusText(race, riskData, weatherData, alerts = []) {
         }
     }
 
-    if (alerts.length > 0) {
+    if (!alertsLoaded && isDataDue(race)) {
         lines.push('');
-        lines.push('Active NWS alerts during event hours:');
+        lines.push('NWS alerts: not loaded. Check weather.gov.');
+    } else if (alerts.length > 0) {
+        lines.push('');
+        lines.push('NWS alerts during event hours:');
         for (const a of alerts) {
-            const until = a.expires
+            const until = expiredNote(a) || (a.expires
                 ? ` until ${a.expires.toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit', hour12: true, timeZone: EVENT_TIMEZONE })}`
-                : '';
+                : '');
             lines.push(`  ${a.event}${until}`);
         }
     }
 
-    const dataTime = weatherData?.fetchedAt || new Date();
     lines.push('');
-    lines.push(`Data as of: ${dataTime.toLocaleString('en-US', { timeZone: EVENT_TIMEZONE })} ET`);
+    if (weatherData) {
+        const dataTime = weatherData.fetchedAt || new Date();
+        lines.push(`Data as of: ${dataTime.toLocaleString('en-US', { timeZone: EVENT_TIMEZONE })} ET`);
+    } else {
+        lines.push('Weather data: not loaded');
+    }
     lines.push(`Dashboard: ${window.location.origin}${window.location.pathname}#race=${race.id}`);
 
     return lines.join(String.fromCharCode(10));
@@ -124,7 +142,12 @@ export function renderShareButton(container, race, riskData, weatherData, alerts
 
     newBtn.addEventListener('click', async (e) => {
         e.stopPropagation();
-        const text = generateStatusText(race, riskData, weatherData, alerts);
+        // Read at click time: a strike can arrive after the button was drawn
+        const text = generateStatusText(race, riskData, weatherData, alerts, {
+            alertsLoaded: !!store.get('alertsData')[race.id],
+            liveStrike: isRaceDayForRace(race) && store.get('lightningStrikes')[race.id]?.dangerCount > 0,
+            loadFinished: !!store.get('loadFinished')
+        });
 
         try {
             await navigator.clipboard.writeText(text);

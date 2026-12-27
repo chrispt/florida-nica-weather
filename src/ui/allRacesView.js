@@ -9,6 +9,7 @@ import { renderFloridaMap } from './floridaMap.js';
 import { STORAGE_KEYS } from '../config/constants.js';
 import store from '../state/store.js';
 import { levelSwatch, eventIssued, renderIssuedNotes } from './penMarks.js';
+import { isWeatherUnknown, areAlertsUnknown, unknownStatus } from './loadStatus.js';
 
 // Short conference labels: the rows are narrow, so the full
 // "North Conference" wraps awkwardly at mobile widths.
@@ -49,6 +50,10 @@ export function renderAllRaces(container, onRaceClick) {
 
     const riskData = store.get('riskData') || {};
     const view = isNarrow() ? 'map' : readView();
+    const weatherData = store.get('weatherData') || {};
+    const alertsData = store.get('alertsData') || {};
+    const strikes = store.get('lightningStrikes') || {};
+    const loadFinished = store.get('loadFinished');
 
     const cards = RACES.map(race => {
         const status = getRaceStatus(race);
@@ -66,10 +71,15 @@ export function renderAllRaces(container, onRaceClick) {
         const isTentative = hasScore && status === 'upcoming'
             && (confidence.level === 'low' || confidence.level === 'outlook');
 
-        const issued = eventIssued(hasScore ? risk : null);
-        const badge = hasScore
-            ? `<span class="race-card__badge race-card__badge--${risk.level}${isTentative ? ' race-card__badge--tentative' : ''}"${isTentative ? ' title="Forecast can still change"' : ''}>${levelSwatch(risk.level, { solid: issued.solid, tentative: isTentative, seed: race.id })}${risk.level} ${risk.overall}</span>`
-            : `<span class="race-card__badge race-card__badge--none"><span class="swatch swatch--none" aria-hidden="true"></span>${risk && status === 'upcoming' ? 'No forecast' : '--'}</span>`;
+        const unknown = isWeatherUnknown(race, weatherData, loadFinished);
+        // An NWS alert in event hours sets a level before there is any forecast to score
+        const alertOnly = !hasScore && !!risk?.nwsOverride;
+        const issued = unknown
+            ? { solid: false, lesser: unknownStatus(race, alertsData, strikes).items }
+            : eventIssued(hasScore || alertOnly ? risk : null);
+        const badge = hasScore || alertOnly
+            ? `<span class="race-card__badge race-card__badge--${risk.level}${isTentative ? ' race-card__badge--tentative' : ''}"${isTentative ? ' title="Forecast can still change"' : ''}>${levelSwatch(risk.level, { solid: issued.solid, tentative: isTentative, seed: race.id })}${risk.level}${hasScore ? ` ${risk.overall}` : ''}</span>`
+            : `<span class="race-card__badge race-card__badge--none"><span class="swatch swatch--none" aria-hidden="true"></span>${unknown ? 'Unknown' : risk && status === 'upcoming' ? 'No forecast' : '--'}</span>`;
 
         // Races carry their season race number; adventure days sit outside
         // that count, so they get a marker instead.
@@ -86,9 +96,12 @@ export function renderAllRaces(container, onRaceClick) {
         else if (days <= 14) statusText = `${days} day${days !== 1 ? 's' : ''} away`;
         else statusText = `${days} days away`;
         // Tell people when a score will appear instead of leaving a blank badge
-        if (risk && !hasScore && status === 'upcoming') {
+        if (risk && !hasScore && !alertOnly && status === 'upcoming') {
             statusText += ` · forecast opens ${formatForecastOpenDate(race)}`;
         }
+        if (alertOnly) statusText += ' · NWS alert, no forecast score yet';
+        if (unknown) statusText += ' · weather not loaded: status unknown';
+        if (areAlertsUnknown(race, alertsData, weatherData, loadFinished)) statusText += ' · NWS alerts not loaded';
 
         return `
             <button class="race-card${statusClass}${isTentative ? ' race-card--tentative' : ''}" data-race-id="${race.id}" type="button" aria-label="View ${race.name} weather details">

@@ -213,7 +213,7 @@ function buildAlertsHtml(alerts) {
         // Mapping and levels: NWS_ALERT_LEVELS (NICA matrix and fact sheets)
         const mapped = NWS_ALERT_LEVELS[a.event];
         const level = mapped ? mapped.level : null;
-        const until = a.expires ? `until ${formatClock(a.expires)}` : '';
+        const until = a.expires ? `${a.expires > new Date() ? 'until' : 'expired'} ${formatClock(a.expires)}` : '';
         return `<li class="rdp-alert ${level ? `rdp-alert--${level}` : 'rdp-alert--none'}">
             ${level ? levelIcon(level) : ''}
             <span class="rdp-alert__event">${escapeHtml(a.event)}</span>
@@ -235,7 +235,7 @@ function buildHoursHtml(ctx, now) {
         dayLine = `<div class="rdp-dayline">Today (${escapeHtml(day.label)}): <strong class="rdp-lvl rdp-lvl--${day.level}">${levelIcon(day.level)}${day.level}</strong>${hazard ? `, ${escapeHtml(hazard)}` : ''}</div>`;
     }
     if (!ctx.weatherData) {
-        return `${dayLine}<div class="rdp-empty">No forecast loaded.</div>`;
+        return `${dayLine}<div class="rdp-empty">Weather not loaded: status unknown.</div>`;
     }
     if (hours.length === 0) {
         return `${dayLine}<div class="rdp-empty">No event hours left today.</div>`;

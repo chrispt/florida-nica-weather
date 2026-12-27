@@ -108,9 +108,12 @@ function getMilestoneSnapshot(weatherData, race, hoursBeforeRace) {
  * @param {object} race
  * @param {object} riskData
  * @param {object} weatherData
- * @param {{noData?: boolean}} [options] - the load finished without weather for this event
+ * @param {{noData?: boolean, issued?: object, alertsMissing?: boolean}} [options] - the load
+ *   finished without weather for this event, what was still issued or detected, and whether
+ *   its NWS alerts never loaded
  */
-export function renderDecisionTimeline(container, race, riskData, weatherData, { noData = false } = {}) {
+export function renderDecisionTimeline(container, race, riskData, weatherData,
+    { noData = false, issued: unknownIssued = null, alertsMissing = false } = {}) {
     if (!container) return;
 
     const currentWindow = getCurrentDecisionWindow(race);
@@ -161,9 +164,9 @@ export function renderDecisionTimeline(container, race, riskData, weatherData, {
     const riskSummary = hasForecast ? riskData.summary
         : alertOnly ? 'No forecast score yet'
         : riskData ? 'No forecast yet'
-        : noData ? 'No weather data' : 'Loading...';
+        : noData ? 'Weather not loaded: status unknown' : 'Loading...';
 
-    const issued = eventIssued(hasLevel ? riskData : null);
+    const issued = noData && unknownIssued ? unknownIssued : eventIssued(hasLevel ? riskData : null);
 
     container.innerHTML = `
         <div class="decision-timeline section">
@@ -172,7 +175,7 @@ export function renderDecisionTimeline(container, race, riskData, weatherData, {
                 <div class="decision-timeline__status">
                     <span class="dt-status-badge dt-status-badge--${riskLevel}">${hasLevel ? levelSwatch(riskLevel, { solid: issued.solid, seed: race.id }) : ''}${riskBadgeText}</span>
                     ${renderIssuedNotes(issued)}
-                    <span class="decision-timeline__summary">${riskSummary}</span>
+                    <span class="decision-timeline__summary">${riskSummary}${alertsMissing ? ' · NWS alerts not loaded' : ''}</span>
                 </div>
             </div>
             <div class="decision-timeline__line">
