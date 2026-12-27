@@ -3,7 +3,7 @@
  */
 
 import { RACES, CONFERENCE_LABELS } from '../config/raceSchedule.js';
-import { formatRaceDates, formatForecastOpenDate, formatHour12, isRaceDayForRace, EVENT_TIMEZONE } from '../utils/dateUtils.js';
+import { formatRaceDates, formatForecastOpenDate, formatHour12, isRaceDayForRace, getRaceStatus, EVENT_TIMEZONE } from '../utils/dateUtils.js';
 import { describeDayHazard } from '../config/riskAssessment.js';
 import { isDataDue, expiredNote } from './loadStatus.js';
 import store from '../state/store.js';
@@ -27,11 +27,12 @@ export function generateStatusText(race, riskData, weatherData, alerts = [],
     }
     lines.push('');
 
-    if (!riskData) {
+    if (getRaceStatus(race) === 'past' && (!riskData || riskData.forecastAvailable === false)) {
+        lines.push('Event has passed. No weather loaded.');
+    } else if (!riskData) {
         lines.push(loadFinished
             ? 'Risk: STATUS UNKNOWN. Weather did not load. Use another weather source.'
             : 'Risk: status not known yet, weather is still loading.');
-        if (liveStrike) lines.push('ORANGE: lightning detected within 10 miles (live feed)');
     } else if (riskData.forecastAvailable === false && riskData.nwsOverride) {
         lines.push(`Overall: ${riskData.level} (NWS ${riskData.nwsOverrideEvent}). No forecast score yet.`);
     } else if (riskData.forecastAvailable === false) {
@@ -64,6 +65,11 @@ export function generateStatusText(race, riskData, weatherData, alerts = [],
             lines.push('');
             lines.push(...drivers);
         }
+    }
+
+    // A day with no forecast hours cannot carry the strike, so say it unless a day line does
+    if (liveStrike && !riskData?.days?.some(d => d.forecastAvailable && d.liveStrike)) {
+        lines.push('ORANGE: lightning detected within 10 miles (live feed)');
     }
 
     if (!alertsLoaded && isDataDue(race)) {

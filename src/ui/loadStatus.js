@@ -8,6 +8,7 @@ import { getRaceStatus, getForecastOpenDate, getLocalDateStr, getWallDateStr, EV
 import { filterAlertsForRaceWindow } from '../api/nwsAlerts.js';
 import { NWS_ALERT_LEVELS } from '../config/constants.js';
 import { issuedItems } from './penMarks.js';
+import { getAllClearState } from '../utils/raceDayLogic.js';
 
 /** An upcoming or active event inside the forecast window, so its data should be on the page. */
 export function isDataDue(race, now = new Date()) {
@@ -58,4 +59,24 @@ export function unknownStatus(race, alertsData, strikes, now = new Date()) {
     }
     const unmapped = alerts.find(a => !NWS_ALERT_LEVELS[a.event]) || null;
     return { level, items, unmapped };
+}
+
+export const AWAITING_TEXT = 'Awaiting league all-clear';
+
+/**
+ * Only the selected event has a lightning feed, so an event happening today that is not
+ * selected is not being watched. Decided from the selection, not from the socket.
+ * awaiting: 30 to 60 minutes since its last strike within 10 miles (getAllClearState).
+ * @returns {{awaiting: boolean}|null} null when the event is selected or not today
+ */
+export function unmonitoredStatus(race, selectedId, strikes, now = new Date()) {
+    if (getRaceStatus(race, now) !== 'active' || race.id === selectedId) return null;
+    const lastStrike = strikes?.[race.id]?.lastDangerStrikeTime ?? null;
+    return { awaiting: getAllClearState(lastStrike, now).kind === 'awaiting' };
+}
+
+/** Short note for the event list and selector, "" when the event is being watched. */
+export function unmonitoredNote(status) {
+    if (!status) return '';
+    return `lightning not monitored${status.awaiting ? ` · ${AWAITING_TEXT.toLowerCase()}` : ''}`;
 }

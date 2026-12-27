@@ -39,6 +39,7 @@ import { renderInfoButton, setupInfoButtons } from './ui/infoButton.js';
 import { penOutline } from './ui/penMarks.js';
 import { startLightningMonitor, stopLightningMonitor, getLightningStrikeData } from './api/blitzortung.js';
 import { areAlertsUnknown, unknownStatus } from './ui/loadStatus.js';
+import { getAllClearState } from './utils/raceDayLogic.js';
 import { renderLightningMonitor, destroyLightningMonitor } from './ui/lightningMonitor.js';
 
 // DOM containers
@@ -117,10 +118,13 @@ function drawAttentionStrip() {
     renderAttentionStrip(attentionContainer, handleRaceClick, { loadFinished: store.get('loadFinished') || hasWeather });
 }
 
-/** Ids of the event-day events with a strike within 10 miles, selected or not. */
+/** Strike and awaiting state of today's events, selected or not. A change redraws the lists. */
 function eventStrikeKey() {
-    return RACES.filter(race => isRaceDayForRace(race) && getLightningStrikeData(race.id)?.dangerCount > 0)
-        .map(race => race.id).join();
+    return RACES.filter(race => isRaceDayForRace(race)).map(race => {
+        const strikes = getLightningStrikeData(race.id);
+        const awaiting = getAllClearState(strikes?.lastDangerStrikeTime ?? null).kind === 'awaiting';
+        return `${race.id}:${strikes?.dangerCount > 0}:${awaiting}`;
+    }).join();
 }
 
 /** NWS alerts for an event that overlap its event hours. */
@@ -134,7 +138,8 @@ function loadNotes(race) {
     const weatherData = store.get('weatherData');
     const alertsData = store.get('alertsData');
     const loadFinished = store.get('loadFinished');
-    const noData = loadFinished && !store.get('isLoading') && !weatherData[race.id];
+    // Not reset by a running refresh: a known warning or strike must stay on screen
+    const noData = loadFinished && !weatherData[race.id];
     return {
         noData,
         issued: noData
@@ -466,7 +471,7 @@ async function fetchAllWeatherData() {
         updateLastFetchDisplay();
         store.set('loadFinished', true);
         // With nothing loaded, replace the loading placeholders
-        if (Object.keys(store.get('weatherData')).length === 0) renderActiveRace();
+        if (!store.get('weatherData')[store.get('activeRaceId')]) renderActiveRace();
         renderAllRaces(allRacesContainer, handleRaceClick);
         redrawSelector();
         drawAttentionStrip();
@@ -774,7 +779,7 @@ function showLoading(show) {
     // wiped the error that load had just shown.
     if (show && errorContainer) errorContainer.innerHTML = '';
 
-    if (show) {
+    if (show && !store.get('loadFinished')) {
         // Show skeleton loaders for sections that haven't loaded yet
         if (!store.get('weatherData') || Object.keys(store.get('weatherData')).length === 0) {
             if (riskContainer) {

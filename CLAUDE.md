@@ -75,7 +75,7 @@ Pen strokes mean a forecast or a dashboard estimate. Solid means issued or detec
 
 `src/ui/loadStatus.js` is the one definition of "unknown" for the strip, event list, selector, banner, check-ins and Share Status. An upcoming or active event inside the forecast window with no weather reads "status unknown", never quiet, and still lists its event-hours alerts and a detected strike. Alerts that never loaded for such an event read "NWS alerts not loaded". A kept alert past its expiry is labeled expired; on an event with no weather it does not set a level.
 
-Lightning strikes age out on one page-level timer in `blitzortung.js`, for every venue tracked since the page opened, and `main.js` re-scores each of them. Only the selected event has a live feed.
+Lightning strikes age out on one page-level timer in `blitzortung.js`, for every venue tracked since the page opened, and `main.js` re-scores each of them. Only the selected event has a live feed, so any other event happening today always gets a strip row and a "lightning not monitored" note in the list and selector, plus "Awaiting league all-clear" for 30 to 60 minutes after its last strike (`unmonitoredStatus`, decided from the selection).
 
 ### Race-day mode and stale data
 

@@ -9,7 +9,9 @@ import { renderFloridaMap } from './floridaMap.js';
 import { STORAGE_KEYS } from '../config/constants.js';
 import store from '../state/store.js';
 import { levelSwatch, eventIssued, renderIssuedNotes } from './penMarks.js';
-import { isWeatherUnknown, areAlertsUnknown, unknownStatus } from './loadStatus.js';
+import {
+    isWeatherUnknown, areAlertsUnknown, unknownStatus, unmonitoredStatus, unmonitoredNote
+} from './loadStatus.js';
 
 // Short conference labels: the rows are narrow, so the full
 // "North Conference" wraps awkwardly at mobile widths.
@@ -102,6 +104,8 @@ export function renderAllRaces(container, onRaceClick) {
         if (alertOnly) statusText += ' · NWS alert, no forecast score yet';
         if (unknown) statusText += ' · weather not loaded: status unknown';
         if (areAlertsUnknown(race, alertsData, weatherData, loadFinished)) statusText += ' · NWS alerts not loaded';
+        const notWatched = unmonitoredNote(unmonitoredStatus(race, activeId, strikes));
+        if (notWatched) statusText += ` · ${notWatched}`;
 
         return `
             <button class="race-card${statusClass}${isTentative ? ' race-card--tentative' : ''}" data-race-id="${race.id}" type="button" aria-label="View ${race.name} weather details">
