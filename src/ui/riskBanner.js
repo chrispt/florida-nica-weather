@@ -35,7 +35,7 @@ export function renderRiskBanner(container, risk, race, { noData = false, weathe
         // Past events are not fetched again, so missing data there is not a load failure
         const past = noData && !!race && getRaceStatus(race) === 'past';
         const title = past ? 'Event has passed' : noData ? 'No weather data' : 'Loading...';
-        const text = past ? 'No weather data is kept for past events.'
+        const text = past ? 'Weather for it has not been loaded.'
             : noData ? 'Could not load the forecast. Use another weather source and refresh.' : 'Fetching weather data...';
         container.innerHTML = `
             <div class="risk-banner risk-banner--PENDING risk-banner--quiet">

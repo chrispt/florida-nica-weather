@@ -69,7 +69,7 @@ Pen strokes mean a forecast or a dashboard estimate. Solid means issued or detec
 
 ### Needs-attention strip
 
-`src/ui/attentionStrip.js` renders into `#attention-strip` at the top of the page: upcoming or active events that are YELLOW or worse, or have an NWS alert during event hours, sorted worst first then by date. Clicking one selects that event. Shows a single quiet line when nothing qualifies.
+`src/ui/attentionStrip.js` renders into `#attention-strip` at the top of the page: upcoming or active events that are YELLOW or worse, or have an NWS alert during event hours, sorted worst first then by date. Clicking one selects that event. Shows a single quiet line when nothing qualifies. When an NWS alert on a day with no forecast sets the level, the row names the alert and no day. After a load has finished, an upcoming or active event inside the forecast window with no weather gets its own "Weather not loaded: status unknown" row, with any event-hours alerts and, on an event day, a detected strike; if nothing loaded at all, the "could not be loaded" line covers events that have neither.
 
 ### Race-day mode and stale data
 

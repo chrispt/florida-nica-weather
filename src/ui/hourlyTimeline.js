@@ -36,7 +36,7 @@ export function renderHourlyTimeline(container, weatherData, race, riskData, eve
     if (!weatherData || !weatherData.hourly) {
         if (options.noData) {
             renderEmptyDay(container, race, getRaceStatus(race) === 'past'
-                ? 'Event has passed. No weather data is kept for past events.'
+                ? 'Event has passed. Weather for it has not been loaded.'
                 : 'No weather data. Could not load the forecast. Use another weather source and refresh.');
         } else {
             container.innerHTML = '';

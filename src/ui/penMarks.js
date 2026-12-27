@@ -27,7 +27,7 @@ const STRIKE_TEXT = 'Lightning detected within 10 miles';
 const escapeHtml = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 /** NWS alerts and detected strikes of one risk.days[] entry. Alerts with no NICA level are not listed. */
-function issuedItems(day) {
+export function issuedItems(day) {
     const issued = [...new Set(day.alertEvents || [])]
         .filter(event => NWS_ALERT_LEVELS[event])
         .map(event => ({ kind: 'alert', level: NWS_ALERT_LEVELS[event].level, text: `NWS ${event}` }));
@@ -60,7 +60,9 @@ export function eventIssued(risk) {
     const { solid, lesser } = unscored ? { solid: true, lesser: [] } : dayIssued(day);
 
     const key = (item) => `${item.level}|${item.text}`;
-    const listed = new Set(day ? issuedItems(day).map(key) : []);
+    // A solid mark hides its own day's lesser items, so those must not stop another day listing them
+    const shownForDay = day ? issuedItems(day).filter(i => !solid || LEVEL_RANK[i.level] >= LEVEL_RANK[day.level]) : [];
+    const listed = new Set(shownForDay.map(key));
     for (const other of risk.days || []) {
         if (other === day || !other.forecastAvailable) continue;
         for (const item of issuedItems(other)) {

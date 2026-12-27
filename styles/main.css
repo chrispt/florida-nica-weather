@@ -1683,4 +1683,7 @@
     [aria-pressed="true"],
     .timeline__tab--active,
     .unit-toggle__btn--active { forced-color-adjust: none; background: Highlight; color: HighlightText; }
+    /* The normal pressed rules for these two are more specific than the rule above */
+    .race-day__mute[aria-pressed="true"] { color: HighlightText; }
+    .view-toggle__btn[aria-pressed="true"] { background: Highlight; color: HighlightText; }
 }

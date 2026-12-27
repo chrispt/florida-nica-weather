@@ -68,6 +68,8 @@ let lastStaleBannerHtml = '';
 let drawnStrikeMinute = null;
 // True once a fetch has finished, so missing weather means a failed load, not a pending one
 let loadFinished = false;
+// Whether the strip was last drawn with a strike within 10 miles of the selected event
+let drawnStripStrike = false;
 
 // Last computed climate departure per race. Kept so a failed climate fetch does not change
 // the trail score, and saved in the snapshot.
@@ -104,6 +106,37 @@ function createBackToTopButton() {
     });
 
     return btn;
+}
+
+function drawAttentionStrip() {
+    const race = RACES.find(r => r.id === store.get('activeRaceId'));
+    drawnStripStrike = !!race && hasEventDayStrike(race);
+    renderAttentionStrip(attentionContainer, handleRaceClick, { loadFinished });
+}
+
+function hasEventDayStrike(race) {
+    return isRaceDayForRace(race) && getLightningStrikeData(race.id)?.dangerCount > 0;
+}
+
+/**
+ * Redraw a container and, if keyboard focus was inside it, focus the matching new element.
+ */
+function redrawKeepingFocus(container, redraw) {
+    const active = document.activeElement;
+    let selector = null;
+    if (container && active && container.contains(active)) {
+        if (active.id) selector = `#${active.id}`;
+        else if (active.classList.contains('race-day__mute')) selector = '.race-day__mute';
+        else if (active.dataset.helpKey) selector = `[data-help-key="${active.dataset.helpKey}"]`;
+    }
+    redraw();
+    if (selector) container.querySelector(selector)?.focus({ preventScroll: true });
+}
+
+/** True while the event dropdown is open. Browsers without :open report false. */
+function isSelectorOpen() {
+    try { return !!raceSelectorContainer?.querySelector('select:open'); }
+    catch (e) { return false; }
 }
 
 /**
@@ -160,7 +193,7 @@ async function init() {
     renderActiveRace();
     renderAllRaces(allRacesContainer, handleRaceClick);
     renderRaceSelector(raceSelectorContainer, handleRaceClick);
-    renderAttentionStrip(attentionContainer, handleRaceClick);
+    drawAttentionStrip();
 
     // Header age text, staleness banner and race-day panel check all run on this one ticker
     updateLastFetchDisplay();
@@ -198,15 +231,22 @@ async function init() {
             // The needs-attention strip, check-ins, event list, race-day panel and event selector
             // read the same risk data: a detected strike must show there too, not only in the banner
             if (hadLiveStrike !== hasLiveStrike || previousLevel !== riskData[race.id].level) {
-                renderAttentionStrip(attentionContainer, handleRaceClick);
+                drawAttentionStrip();
                 renderDecisionTimeline(timelineContainer, race, riskData[race.id], weatherData);
                 renderAllRaces(allRacesContainer, handleRaceClick);
-                renderRaceDay();
-                renderRaceSelector(raceSelectorContainer, handleRaceClick);
+                redrawKeepingFocus(raceDayContainer, renderRaceDay);
+                // Replacing an open dropdown would close it under the person's cursor
+                if (!isSelectorOpen()) {
+                    redrawKeepingFocus(raceSelectorContainer,
+                        () => renderRaceSelector(raceSelectorContainer, handleRaceClick));
+                }
             }
             if (hadLiveStrike !== hasLiveStrike || (hasLiveStrike && drawnStrikeMinute !== strikeMinute(strikeData))) {
                 drawTheDay(race, weatherData, riskData[race.id], alerts);
             }
+        } else if (hasEventDayStrike(race) !== drawnStripStrike) {
+            // No forecast to re-score, but the strip still has to show or drop the strike
+            drawAttentionStrip();
         }
     });
 
@@ -374,7 +414,7 @@ async function fetchAllWeatherData() {
         renderActiveRace();
         renderAllRaces(allRacesContainer, handleRaceClick);
         renderRaceSelector(raceSelectorContainer, handleRaceClick);
-        renderAttentionStrip(attentionContainer, handleRaceClick);
+        drawAttentionStrip();
         renderNotificationBell(notifBellContainer);
 
     } catch (err) {
@@ -385,10 +425,8 @@ async function fetchAllWeatherData() {
         updateLastFetchDisplay();
         loadFinished = true;
         // With nothing loaded, replace the loading placeholders
-        if (Object.keys(store.get('weatherData')).length === 0) {
-            renderActiveRace();
-            renderAttentionStrip(attentionContainer, handleRaceClick);
-        }
+        if (Object.keys(store.get('weatherData')).length === 0) renderActiveRace();
+        drawAttentionStrip();
     }
 
     showLoading(false);
@@ -623,7 +661,7 @@ function handleRaceClick(raceId) {
     renderActiveRace();
     renderAllRaces(allRacesContainer, handleRaceClick);
     renderRaceSelector(raceSelectorContainer, handleRaceClick);
-    renderAttentionStrip(attentionContainer, handleRaceClick);
+    drawAttentionStrip();
 
     // Scroll to top
     window.scrollTo({ top: 0, behavior: 'smooth' });
