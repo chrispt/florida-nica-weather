@@ -545,7 +545,8 @@
 .attention-item:hover { background: var(--color-bg-hover); }
 /* RED text needs its own shade on the hover ground to reach 4.5:1 */
 .attention-item--RED:hover .attention-item__level,
-.race-card:hover .race-card__badge--RED { color: var(--risk-red-hover); }
+.race-card:hover .race-card__badge--RED,
+.notif-dropdown__check-row:hover .notif-dropdown__level--red { color: var(--risk-red-hover); }
 .attention-item__name { font-weight: 700; }
 .attention-item__date, .attention-item__driver { color: var(--color-text-secondary); }
 .attention-item__level { font-weight: 800; color: var(--lvl); }
@@ -1681,5 +1682,5 @@
     .attention-item__alert { border: 2px solid CanvasText; }
     [aria-pressed="true"],
     .timeline__tab--active,
-    .unit-toggle__btn--active { background: Highlight; color: HighlightText; }
+    .unit-toggle__btn--active { forced-color-adjust: none; background: Highlight; color: HighlightText; }
 }

@@ -195,12 +195,14 @@ async function init() {
             // The Day draws a detected strike at its time, so redraw it when a strike starts,
             // ends or moves to a later minute
             const hasLiveStrike = riskData[race.id].days.some(d => d.liveStrike);
-            // The needs-attention strip, check-ins and event list read the same risk data: a
-            // detected strike must show there too, not only in the banner
+            // The needs-attention strip, check-ins, event list, race-day panel and event selector
+            // read the same risk data: a detected strike must show there too, not only in the banner
             if (hadLiveStrike !== hasLiveStrike || previousLevel !== riskData[race.id].level) {
                 renderAttentionStrip(attentionContainer, handleRaceClick);
                 renderDecisionTimeline(timelineContainer, race, riskData[race.id], weatherData);
                 renderAllRaces(allRacesContainer, handleRaceClick);
+                renderRaceDay();
+                renderRaceSelector(raceSelectorContainer, handleRaceClick);
             }
             if (hadLiveStrike !== hasLiveStrike || (hasLiveStrike && drawnStrikeMinute !== strikeMinute(strikeData))) {
                 drawTheDay(race, weatherData, riskData[race.id], alerts);

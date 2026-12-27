@@ -27,7 +27,9 @@ export function getAttentionItems(riskData, alertsData, now = new Date()) {
         if (!risk) continue;
 
         const hasScore = risk.forecastAvailable !== false;
-        const level = hasScore ? risk.level : 'GREEN';
+        // An NWS alert in event hours sets a level before there is any forecast to score
+        const hasLevel = hasScore || !!risk.nwsOverride;
+        const level = hasLevel ? risk.level : 'GREEN';
         const alerts = alertsData[race.id]
             ? filterAlertsForRaceWindow(alertsData[race.id].alerts, race)
             : [];
@@ -39,7 +41,7 @@ export function getAttentionItems(riskData, alertsData, now = new Date()) {
             race, level, rank: LEVEL_RANK[level] || 0,
             dayLabel: worstDay && race.dates.start !== race.dates.end ? worstDay.label : '',
             driver,
-            issued: hasScore ? eventIssued(risk) : { solid: false, lesser: [] },
+            issued: hasLevel ? eventIssued(risk) : { solid: false, lesser: [] },
             alertEvent: alerts.length > 0 ? alerts[0].event : null
         });
     }

@@ -26,20 +26,20 @@ const STRIKE_TEXT = 'Lightning detected within 10 miles';
 
 const escapeHtml = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-/**
- * Solid or hatched for one risk.days[] entry, plus the issued items below the day's level.
- * Alerts with no NICA level are not listed.
- */
-export function dayIssued(day) {
-    const none = { solid: false, lesser: [] };
-    if (!day || !day.level) return none;
-
+/** NWS alerts and detected strikes of one risk.days[] entry. Alerts with no NICA level are not listed. */
+function issuedItems(day) {
     const issued = [...new Set(day.alertEvents || [])]
         .filter(event => NWS_ALERT_LEVELS[event])
         .map(event => ({ kind: 'alert', level: NWS_ALERT_LEVELS[event].level, text: `NWS ${event}` }));
     // NICA matrix: detected lightning within 10 miles is ORANGE
     if (day.liveStrike) issued.push({ kind: 'strike', level: 'ORANGE', text: STRIKE_TEXT });
+    return issued;
+}
 
+/** Solid or hatched for one risk.days[] entry, plus the issued items below the day's level. */
+export function dayIssued(day) {
+    if (!day || !day.level) return { solid: false, lesser: [] };
+    const issued = issuedItems(day);
     const rank = LEVEL_RANK[day.level];
     return {
         solid: issued.some(i => LEVEL_RANK[i.level] >= rank),
@@ -47,23 +47,41 @@ export function dayIssued(day) {
     };
 }
 
-/** The same for an event's overall level, judged on the day that sets it (risk.worstDate). */
+/**
+ * The same for an event's overall level, with solid judged on the day that sets it
+ * (risk.worstDate). Items issued on the other scored days are listed too, with their day label.
+ */
 export function eventIssued(risk) {
     if (!risk) return { solid: false, lesser: [] };
-    const day = risk.days?.find(d => d.date === risk.worstDate);
+    let day = risk.days?.find(d => d.date === risk.worstDate);
     // An alert on a day with no forecast yet raises the event level above every scored day
-    if (risk.nwsOverride && LEVEL_RANK[risk.level] > (LEVEL_RANK[day?.level] ?? -1)) {
-        return { solid: true, lesser: [] };
+    const unscored = risk.nwsOverride && LEVEL_RANK[risk.level] > (LEVEL_RANK[day?.level] ?? -1);
+    if (unscored) day = undefined;
+    const { solid, lesser } = unscored ? { solid: true, lesser: [] } : dayIssued(day);
+
+    const key = (item) => `${item.level}|${item.text}`;
+    const listed = new Set(day ? issuedItems(day).map(key) : []);
+    for (const other of risk.days || []) {
+        if (other === day || !other.forecastAvailable) continue;
+        for (const item of issuedItems(other)) {
+            if (listed.has(key(item))) continue;
+            listed.add(key(item));
+            lesser.push({ ...item, day: other.label });
+        }
     }
-    return dayIssued(day);
+    return { solid, lesser };
 }
 
-/** Issued items below a hatched level, each with a small solid swatch. Empty when solid. */
+/**
+ * Issued items listed beside a level, each with a small solid swatch. A solid mark already
+ * stands for its own day's items, so then only other days' items are listed.
+ */
 export function renderIssuedNotes({ solid, lesser }) {
-    if (solid) return '';
-    return lesser.map(item => {
+    const shown = solid ? lesser.filter(item => item.day) : lesser;
+    return shown.map(item => {
         const text = item.kind === 'strike' ? item.text.charAt(0).toLowerCase() + item.text.slice(1) : item.text;
-        return `<span class="issued-note">${levelSwatch(item.level, { solid: true })}<span>${item.level}: ${escapeHtml(text)}</span></span>`;
+        const day = item.day ? `${item.day}, ` : '';
+        return `<span class="issued-note">${levelSwatch(item.level, { solid: true })}<span>${item.level}: ${escapeHtml(day + text)}</span></span>`;
     }).join('');
 }
 

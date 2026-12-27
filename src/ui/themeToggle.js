@@ -15,11 +15,16 @@ const GROUND = { dark: '#0f1211', light: '#e9e7e0' };
 
 let deviceQuery = null;
 
-/** The saved choice. Anything else, including the old "auto" value, means System. */
+// The choice for this visit. Storage is only where it starts, so it holds when storage is blocked.
+let currentChoice = null;
+
+/** The current choice. A saved value other than light or dark (old "auto" too) means System. */
 function getChoice() {
+    if (currentChoice) return currentChoice;
     let stored = null;
     try { stored = localStorage.getItem(STORAGE_KEY); } catch { /* storage blocked */ }
-    return stored === 'dark' || stored === 'light' ? stored : 'system';
+    currentChoice = stored === 'dark' || stored === 'light' ? stored : 'system';
+    return currentChoice;
 }
 
 function deviceTheme() {
@@ -72,6 +77,7 @@ export function renderThemeToggle(container) {
     container.querySelectorAll('[data-theme-choice]').forEach(btn => {
         btn.addEventListener('click', () => {
             const next = btn.dataset.themeChoice;
+            currentChoice = next;
             try {
                 if (next === 'system') localStorage.removeItem(STORAGE_KEY);
                 else localStorage.setItem(STORAGE_KEY, next);

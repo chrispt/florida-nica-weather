@@ -132,7 +132,7 @@ export function renderDecisionTimeline(container, race, riskData, weatherData, {
                     <span class="dt-milestone__snapshot-icon">${skyGlyph(snapshot, 24)}</span>
                     <span>${getWeatherDescription(snapshot.weatherCode)}</span>
                     <span>${formatTemperature(snapshot.temperature)}</span>
-                    <span>${Math.round(snapshot.precipProbability || 0)}% precip</span>
+                    <span>${snapshot.precipProbability == null ? '--' : `${Math.round(snapshot.precipProbability)}%`} precip</span>
                 </div>`;
         } else {
             snapshotHtml = `<div class="dt-milestone__snapshot dt-milestone__snapshot--pending">${noData ? 'No weather data' : 'Forecast pending'}</div>`;
@@ -153,20 +153,24 @@ export function renderDecisionTimeline(container, race, riskData, weatherData, {
     // No data, or the event is beyond the forecast window: say so. A zero score here
     // is "nothing to score", not "conditions look good".
     const hasForecast = !!riskData && riskData.forecastAvailable !== false;
-    const riskLevel = hasForecast ? riskData.level : 'NONE';
-    const riskBadgeText = hasForecast ? riskLevel : noData ? 'NO DATA' : 'NO FORECAST';
+    // An NWS alert in event hours sets a level before there is any forecast to score
+    const alertOnly = !hasForecast && !!riskData?.nwsOverride;
+    const hasLevel = hasForecast || alertOnly;
+    const riskLevel = hasLevel ? riskData.level : 'NONE';
+    const riskBadgeText = hasLevel ? riskLevel : noData ? 'NO DATA' : 'NO FORECAST';
     const riskSummary = hasForecast ? riskData.summary
+        : alertOnly ? 'No forecast score yet'
         : riskData ? 'No forecast yet'
         : noData ? 'No weather data' : 'Loading...';
 
-    const issued = eventIssued(hasForecast ? riskData : null);
+    const issued = eventIssued(hasLevel ? riskData : null);
 
     container.innerHTML = `
         <div class="decision-timeline section">
             <div class="decision-timeline__header">
                 <div class="decision-timeline__title section__title">Suggested check-ins (dashboard schedule, not league policy) ${renderInfoButton('decisionTimeline')}</div>
                 <div class="decision-timeline__status">
-                    <span class="dt-status-badge dt-status-badge--${riskLevel}">${hasForecast ? levelSwatch(riskLevel, { solid: issued.solid, seed: race.id }) : ''}${riskBadgeText}</span>
+                    <span class="dt-status-badge dt-status-badge--${riskLevel}">${hasLevel ? levelSwatch(riskLevel, { solid: issued.solid, seed: race.id }) : ''}${riskBadgeText}</span>
                     ${renderIssuedNotes(issued)}
                     <span class="decision-timeline__summary">${riskSummary}</span>
                 </div>

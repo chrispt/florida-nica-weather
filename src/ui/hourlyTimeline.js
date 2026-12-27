@@ -35,7 +35,9 @@ let selected = { raceId: null, day: null };
 export function renderHourlyTimeline(container, weatherData, race, riskData, eventAlerts = [], options = {}) {
     if (!weatherData || !weatherData.hourly) {
         if (options.noData) {
-            renderEmptyDay(container, race, 'No weather data. Could not load the forecast. Use another weather source and refresh.');
+            renderEmptyDay(container, race, getRaceStatus(race) === 'past'
+                ? 'Event has passed. No weather data is kept for past events.'
+                : 'No weather data. Could not load the forecast. Use another weather source and refresh.');
         } else {
             container.innerHTML = '';
         }
@@ -70,9 +72,11 @@ export function renderHourlyTimeline(container, weatherData, race, riskData, eve
         .find(d => d && dayKeys.includes(d)) || dayKeys[0];
     if (selected.raceId === race.id && dayKeys.includes(selected.day)) defaultDay = selected.day;
 
-    // A redraw keeps the hours the person had scrolled to on the same event and day
+    // A redraw keeps the hours the person had scrolled to (or was focused in) on the same event
+    // and day, and their selected hour and keyboard focus on the same event
+    const held = container.dataset.raceId === String(race.id) ? saveInteraction(container) : null;
     const shown = container.querySelector('[data-day-content]:not(.hidden) .timeline__scroll');
-    const keep = shown?.dataset.userScrolled && container.dataset.raceId === String(race.id)
+    const keep = (shown?.dataset.userScrolled || shown?.contains(document.activeElement)) && container.dataset.raceId === String(race.id)
         ? { day: shown.closest('[data-day-content]').dataset.dayContent, left: shown.scrollLeft }
         : null;
     container.dataset.raceId = race.id;
@@ -137,6 +141,33 @@ export function renderHourlyTimeline(container, weatherData, race, riskData, eve
             scrollToEventStart(pane, race);
         });
     });
+
+    if (held) restoreInteraction(container, held);
+}
+
+/** Selected hours and the focused control, as selectors that still match after a redraw. */
+function saveInteraction(container) {
+    const hourSelector = (cell) =>
+        `[data-day-content="${cell.closest('[data-day-content]').dataset.dayContent}"] [data-hour="${cell.dataset.hour}"]`;
+    const el = container.contains(document.activeElement) ? document.activeElement : null;
+    const focus = el?.matches('.timeline__tab') ? `.timeline__tab[data-day="${el.dataset.day}"]`
+        : el?.matches('.timeline__hour') ? hourSelector(el)
+        : el?.matches('.info-btn') ? `.info-btn[data-help-key="${el.dataset.helpKey}"]`
+        : null;
+    const selectedHours = [...container.querySelectorAll('.timeline__hour--selected')].map(hourSelector);
+    return { focus, selectedHours };
+}
+
+function restoreInteraction(container, { focus, selectedHours }) {
+    for (const selector of selectedHours) {
+        const cell = container.querySelector(selector);
+        if (!cell) continue;
+        cell.classList.add('timeline__hour--selected');
+        const label = cell.closest('[data-day-content]').querySelector('.timeline__detail-label');
+        label.textContent = formatFullDateTime(new Date(cell.dataset.datetime));
+        label.classList.add('timeline__detail-label--visible');
+    }
+    if (focus) container.querySelector(focus)?.focus({ preventScroll: true });
 }
 
 /** No hourly data for the weekend: the frame of the racing day, clearly marked as unknown. */
@@ -226,6 +257,7 @@ function renderLanes(date, weatherData, race, riskData, eventAlerts, options) {
         runs: lane.runs,
         level: lane.level,
         label: lane.label,
+        eventStart: race.raceHours.start,
         penSeed: `${date}|${lane.factor}`
     }));
 
@@ -241,16 +273,17 @@ function renderLanes(date, weatherData, race, riskData, eventAlerts, options) {
         if (to <= from) continue;
         const firstCol = Math.min(23, Math.floor((from - dayStart) / HOUR_MS));
         const lastCol = Math.max(firstCol, Math.min(23, Math.ceil((to - dayStart) / HOUR_MS) - 1));
-        // On an event day, the part of an alert that misses that day's event hours does not set
-        // the day's level, so it is drawn without a level colour
-        const outside = !!eventWindow && (onset > eventWindow.end || expires < eventWindow.start);
+        // The part of an alert that misses that day's event hours (all of it on a day with none)
+        // does not set the day's level, so it is drawn without a level colour
+        const outside = !eventWindow || (onset > eventWindow.end || expires < eventWindow.start);
         const level = outside ? null : NWS_ALERT_LEVELS[alert.event]?.level || null;
         const times = `${formatAlertHour(from)} to ${formatAlertHour(to)}`;
         rows.push(renderBar({
             runs: [{ from: firstCol, to: lastCol }],
             level,
             label: `NWS ${alert.event}${level ? ` ${level}` : ''} ${times}${outside ? ', outside event hours' : ''}`,
-            solid: true
+            solid: true,
+            eventStart: race.raceHours.start
         }));
     }
 
@@ -264,7 +297,8 @@ function renderLanes(date, weatherData, race, riskData, eventAlerts, options) {
             level: 'ORANGE',
             label: `Lightning detected within 10 miles ORANGE${strikeTime ? `, last strike ${formatClock(strikeTime)}` : ''}`,
             solid: true,
-            live: true
+            live: true,
+            eventStart: race.raceHours.start
         }));
     }
 
@@ -285,7 +319,7 @@ function renderLanes(date, weatherData, race, riskData, eventAlerts, options) {
  * and is sticky inside the hour scroller, so it stays on screen when its bar starts before or
  * ends after the hours in view.
  */
-function renderBar({ runs, level, label, penSeed = null, solid = false, live = false }) {
+function renderBar({ runs, level, label, eventStart, penSeed = null, solid = false, live = false }) {
     const first = runs[0].from;
     const last = runs[runs.length - 1].to;
     // Late bars anchor their label to the right end so it does not run off the strip
@@ -293,7 +327,9 @@ function renderBar({ runs, level, label, penSeed = null, solid = false, live = f
     // The label box reaches 4 hours past the bar, so a sticky label still has room when only
     // the last hour or two of its bar is in view (an alert that starts before the event hours)
     const boxFrom = alignEnd ? Math.max(0, Math.min(first - 4, 13)) : first;
-    const boxTo = alignEnd ? last : Math.min(23, last + 4);
+    let boxTo = alignEnd ? last : Math.min(23, last + 4);
+    // Narrow screens open scrolled to the event start, so an earlier bar's label must reach past it
+    if (first < eventStart) boxTo = Math.max(boxTo, Math.min(23, eventStart + 4));
 
     const bars = runs.map(({ from, to }, i) => `
             <div class="day__bar ${solid ? 'day__bar--solid' : 'day__bar--pen'} day__bar--${level || 'none'}" style="grid-column: ${from + 1} / ${to + 2}">
