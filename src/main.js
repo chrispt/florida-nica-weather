@@ -68,6 +68,8 @@ let lastStaleBannerHtml = '';
 let drawnStrikeMinute = null;
 // True once a fetch has finished, so missing weather means a failed load, not a pending one
 let loadFinished = false;
+// Set when a selector redraw was skipped because its dropdown was open
+let selectorRedrawPending = false;
 // Whether the strip was last drawn with a strike within 10 miles of the selected event
 let drawnStripStrike = false;
 
@@ -111,7 +113,10 @@ function createBackToTopButton() {
 function drawAttentionStrip() {
     const race = RACES.find(r => r.id === store.get('activeRaceId'));
     drawnStripStrike = !!race && hasEventDayStrike(race);
-    renderAttentionStrip(attentionContainer, handleRaceClick, { loadFinished });
+    // A restored snapshot counts as a finished load: an event it lacks must read as
+    // status unknown instead of the quiet line while the first fetch is still running
+    const hasWeather = Object.keys(store.get('weatherData') || {}).length > 0;
+    renderAttentionStrip(attentionContainer, handleRaceClick, { loadFinished: loadFinished || hasWeather });
 }
 
 function hasEventDayStrike(race) {
@@ -131,6 +136,11 @@ function redrawKeepingFocus(container, redraw) {
     }
     redraw();
     if (selector) container.querySelector(selector)?.focus({ preventScroll: true });
+}
+
+function redrawSelector() {
+    redrawKeepingFocus(raceSelectorContainer,
+        () => renderRaceSelector(raceSelectorContainer, handleRaceClick));
 }
 
 /** True while the event dropdown is open. Browsers without :open report false. */
@@ -236,10 +246,9 @@ async function init() {
                 renderAllRaces(allRacesContainer, handleRaceClick);
                 redrawKeepingFocus(raceDayContainer, renderRaceDay);
                 // Replacing an open dropdown would close it under the person's cursor
-                if (!isSelectorOpen()) {
-                    redrawKeepingFocus(raceSelectorContainer,
-                        () => renderRaceSelector(raceSelectorContainer, handleRaceClick));
-                }
+                // (the 30-second ticker redraws it once it is closed)
+                selectorRedrawPending = isSelectorOpen();
+                if (!selectorRedrawPending) redrawSelector();
             }
             if (hadLiveStrike !== hasLiveStrike || (hasLiveStrike && drawnStrikeMinute !== strikeMinute(strikeData))) {
                 drawTheDay(race, weatherData, riskData[race.id], alerts);
@@ -712,6 +721,11 @@ function updateLastFetchDisplay() {
         if (lastUpdateEl && t) lastUpdateEl.textContent = `Updated ${formatRelativeTime(t)}`;
         updateStaleness();
         syncRaceDayPanel();
+        // A strike change that arrived while the event dropdown was open
+        if (selectorRedrawPending && !isSelectorOpen()) {
+            selectorRedrawPending = false;
+            redrawSelector();
+        }
     };
     render();
 
