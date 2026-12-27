@@ -1,11 +1,11 @@
 /**
- * Unit Toggle — segmented control for switching between °F/mph and °C/km/h
+ * Unit Toggle: segmented control for switching between °F/mph and °C/km/h
  */
 
 import store from '../state/store.js';
 
 /**
- * Render the unit toggle in the header
+ * Render the unit toggle in the tools row
  * @param {HTMLElement} container
  */
 export function renderUnitToggle(container) {
@@ -14,9 +14,10 @@ export function renderUnitToggle(container) {
     const isMetric = store.get('tempUnit') === 'C';
 
     container.innerHTML = `
-        <div class="unit-toggle">
-            <button class="unit-toggle__btn ${!isMetric ? 'unit-toggle__btn--active' : ''}" data-unit="imperial">°F</button>
-            <button class="unit-toggle__btn ${isMetric ? 'unit-toggle__btn--active' : ''}" data-unit="metric">°C</button>
+        <div class="unit-toggle" role="group" aria-label="Units">
+            <span class="unit-toggle__label">Units</span>
+            <button type="button" aria-pressed="${!isMetric}" class="unit-toggle__btn ${!isMetric ? 'unit-toggle__btn--active' : ''}" data-unit="imperial">°F</button>
+            <button type="button" aria-pressed="${isMetric}" class="unit-toggle__btn ${isMetric ? 'unit-toggle__btn--active' : ''}" data-unit="metric">°C</button>
         </div>`;
 
     container.querySelectorAll('.unit-toggle__btn').forEach(btn => {

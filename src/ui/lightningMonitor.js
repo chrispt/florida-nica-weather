@@ -52,7 +52,7 @@ export function renderLightningMonitor(container, strikeData, race) {
     if (waitFromTime && hasActiveStrikes) {
         countdownHtml = buildCountdownHtml(waitFromTime);
     } else if (waitFromTime && !hasActiveStrikes) {
-        // Strikes expired from danger zone — check if 30-min countdown completed
+        // Strikes expired from danger zone: check if 30-min countdown completed
         const elapsed = (Date.now() - new Date(waitFromTime).getTime()) / 1000 / 60;
         if (elapsed < LIGHTNING_MONITOR.NICA_CLEAR_MINUTES) {
             countdownHtml = buildCountdownHtml(waitFromTime);
@@ -187,7 +187,7 @@ function startCountdownTimer(container, lastStrikeTime) {
                 progressEl.style.width = `${progress}%`;
             }
 
-            // Timer complete — trigger full re-render via store update
+            // Timer complete: trigger full re-render via store update
             if (remaining <= 0) {
                 stopCountdownTimer();
             }

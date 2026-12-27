@@ -24,6 +24,7 @@ import {
 } from '../utils/raceDayLogic.js';
 import { sendLightningNotification } from '../notifications/notificationManager.js';
 import { renderInfoButton, setupInfoButtons } from './infoButton.js';
+import { levelSwatch } from './penMarks.js';
 
 const escapeHtml = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -242,6 +243,7 @@ function buildHoursHtml(ctx, now) {
     const chips = hours.map(h => `
         <li class="rdp-hour rdp-hour--${h.level}">
             <span class="rdp-hour__time">${formatHour12(h.hour)}</span>
+            ${levelSwatch(h.level, { seed: h.hour })}
             <span class="rdp-hour__level">${levelIcon(h.level)}${h.level}</span>
             <span class="rdp-hour__driver">${h.driver ? escapeHtml(h.driver) : 'no hazard'}</span>
         </li>`).join('');

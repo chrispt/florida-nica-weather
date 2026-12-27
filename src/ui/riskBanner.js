@@ -9,11 +9,13 @@ import { getForecastConfidence, formatForecastOpenDate, formatHour12 } from '../
 import { describeDayHazard } from '../config/riskAssessment.js';
 import { convertWindSpeed, formatWindSpeed, formatPrecipitation } from '../utils/formatting.js';
 import { renderInfoButton, setupInfoButtons } from './infoButton.js';
+import { hatch, penOutline, isIssued, LEVEL_DENSITY } from './penMarks.js';
 
 export function renderRiskBanner(container, risk, race) {
     if (!risk || risk.overall === undefined) {
         container.innerHTML = `
-            <div class="risk-banner risk-banner--GREEN">
+            <div class="risk-banner risk-banner--PENDING">
+                <div class="level-field level-field--none">${penOutline({ width: 500, height: 300, seed: 'loading' })}</div>
                 <div class="risk-banner__header">
                     <span class="risk-banner__level">Loading...</span>
                 </div>
@@ -27,11 +29,14 @@ export function renderRiskBanner(container, risk, race) {
     if (risk.forecastAvailable === false && race) {
         container.innerHTML = `
             <div class="risk-banner risk-banner--PENDING" role="region" aria-label="Race risk assessment">
-                <div class="risk-banner__header">
-                    <span class="risk-banner__level">Awaiting forecast</span>
+                <div class="level-field level-field--none">
+                    ${penOutline({ width: 500, height: 300, seed: race.id })}
                     <span class="risk-banner__score-group">
                         <span class="risk-banner__score">--</span>
                     </span>
+                </div>
+                <div class="risk-banner__header">
+                    <span class="risk-banner__level"><span class="risk-banner__word">Awaiting</span> <span class="risk-banner__word">forecast</span></span>
                 </div>
                 <div class="risk-banner__summary">No risk score yet. Hourly forecasts reach this race weekend on ${formatForecastOpenDate(race)}, and a score will appear then.</div>
             </div>`;
@@ -49,14 +54,21 @@ export function renderRiskBanner(container, risk, race) {
         ? `<div class="nws-override-badge">NWS Override: ${nwsOverrideEvent}</div>`
         : '';
 
+    // Solid when issued or detected, pen hatching when forecast or dashboard scoring only
+    const solid = isIssued(risk);
+    const fieldPen = solid ? '' : hatch({ width: 900, height: 1800, density: LEVEL_DENSITY[level], seed: race?.id || level });
+
     container.innerHTML = `
         <div class="risk-banner risk-banner--${level}" id="risk-banner-toggle" role="region" aria-label="Race risk assessment">
-            <div class="risk-banner__header">
-                <span class="risk-banner__level">${level}: Weather Risk</span>
+            <div class="level-field ${solid ? 'level-field--solid' : 'level-field--pen'}">
+                ${fieldPen}
                 <span class="risk-banner__score-group">
                     <span class="risk-banner__score">${overall}</span>
                     ${renderInfoButton('riskBanner')}
                 </span>
+            </div>
+            <div class="risk-banner__header">
+                <span class="risk-banner__level">${level} <span class="risk-banner__level-sub">weather risk</span></span>
             </div>
             <div class="risk-banner__summary">${summary}</div>
             ${nwsOverrideBadge}
@@ -82,7 +94,7 @@ export function renderRiskBanner(container, risk, race) {
     // Info buttons (must be set up before the banner click handler)
     setupInfoButtons(container);
 
-    // Toggle expand — only via the button, not the entire banner
+    // Toggle expand: only via the button, not the entire banner
     const banner = container.querySelector('#risk-banner-toggle');
     const expandBtn = container.querySelector('#expand-hint');
     expandBtn.addEventListener('click', (e) => {
@@ -135,10 +147,11 @@ function renderFactor(label, score, bullets, nicaAction) {
     return `
         <div class="risk-factor">
             <div class="risk-factor__label">${label}</div>
-            <div class="risk-factor__bar">
-                <div class="risk-factor__fill risk-factor__fill--${colorClass}" style="width: ${score}%"></div>
-            </div>
             <div class="risk-factor__value">${score}</div>
+            <div class="risk-factor__bar">
+                <div class="risk-factor__fill risk-factor__fill--${colorClass}" style="width: ${score}%">${score > 0 ? hatch({ width: 900, height: 14, density: 0.9, seed: label }) : ''}</div>
+            </div>
+            <div class="risk-factor__ticks" aria-hidden="true"><span>25</span><span>50</span><span>75</span></div>
             ${bullets ? `<div class="risk-factor__bullets">${bullets}</div>` : ''}
             ${actionHtml}
         </div>`;

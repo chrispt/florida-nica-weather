@@ -1,6 +1,8 @@
 /**
- * NWS Alerts Banner — renders color-coded alert cards above the risk banner
+ * NWS Alerts Banner: issued alerts, drawn as solid blocks
  */
+
+import { NWS_ALERT_LEVELS } from '../config/constants.js';
 
 /**
  * Render NWS alert cards
@@ -17,10 +19,11 @@ export function renderAlertsBanner(container, alertsData) {
 
     const cards = alertsData.alerts.map(alert => {
         const severityClass = getSeverityClass(alert);
-        const isExpanded = false;
+        // Colour follows the NICA level of the alert (NWS_ALERT_LEVELS); unmapped stays neutral
+        const level = NWS_ALERT_LEVELS[alert.event]?.level || 'none';
 
         return `
-            <div class="alert-card alert-card--${severityClass}">
+            <div class="alert-card alert-card--${severityClass} alert-card--lvl-${level}">
                 <div class="alert-card__header">
                     <span class="alert-card__event">${escapeHtml(alert.event)}</span>
                     <span class="alert-card__severity">${escapeHtml(alert.severity)}</span>
@@ -29,7 +32,7 @@ export function renderAlertsBanner(container, alertsData) {
                 ${alert.expires ? `<div class="alert-card__expires">Expires: ${formatAlertTime(alert.expires)}</div>` : ''}
                 <div class="alert-card__description hidden">${escapeHtml(alert.description || '').replace(/\n/g, '<br>')}</div>
                 ${alert.instruction ? `<div class="alert-card__instruction hidden">${escapeHtml(alert.instruction).replace(/\n/g, '<br>')}</div>` : ''}
-                <button class="alert-card__toggle">Show details</button>
+                <button type="button" class="alert-card__toggle">Show details</button>
             </div>`;
     }).join('');
 

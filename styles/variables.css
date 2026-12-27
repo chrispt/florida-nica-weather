@@ -1,10 +1,10 @@
 /* ==================== SHARED (THEME-INDEPENDENT) ==================== */
 :root {
-    /* Typography */
-    --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-    --font-mono: 'SF Mono', Monaco, 'Cascadia Code', monospace;
+    /* Typography: Archivo for stacked words and labels, Atkinson Hyperlegible for data */
+    --font-display: 'Archivo', 'Arial Narrow', sans-serif;
+    --font-sans: 'Atkinson Hyperlegible Next', 'Atkinson Hyperlegible', Verdana, sans-serif;
+    --font-mono: var(--font-sans);
 
-    /* Spacing — tighter for dashboard density */
     --space-2xs: 0.125rem;
     --space-xs: 0.25rem;
     --space-sm: 0.5rem;
@@ -13,216 +13,95 @@
     --space-xl: 1.5rem;
     --space-2xl: 2rem;
 
-    /* Layout */
     --app-max-width: 1400px;
+    --page-pad: 1rem;
+    --section-gap: clamp(2rem, 5vw, 4rem);
 
-    /* Radii */
-    --radius-sm: 0.375rem;
-    --radius-md: 0.5rem;
-    --radius-lg: 0.75rem;
-    --radius-xl: 1rem;
-
-    /* Transitions */
     --transition-fast: 150ms ease;
-    --transition-normal: 250ms ease;
 
-    /* Brand colors (same in both themes) */
-    --color-accent: #f97316;
-    --color-accent-hover: #ea580c;
+    /* Solid blocks of the four NICA levels, always with --on-risk text */
+    --risk-green-fill: #3fae62;
+    --risk-yellow-fill: #e6b90f;
+    --risk-orange-fill: #f07a1a;
+    --risk-red-fill: #ef4638;
+    --on-risk: #0f1211;
 
-    /* Risk signal colors (same in both themes) */
-    --risk-green: #16a34a;
-    --risk-yellow: #ca8a04;
-    --risk-orange: #ea580c;
-    --risk-red: #dc2626;
-
-    /* Alert severity colors */
-    --alert-warning: #dc2626;
-    --alert-watch: #ea580c;
-    --alert-advisory: #ca8a04;
-
-    /* Heat safety colors */
-    --heat-green: #16a34a;
-    --heat-yellow: #ca8a04;
-    --heat-orange: #ea580c;
-    --heat-red: #dc2626;
+    --heat-green: var(--risk-green);
+    --heat-yellow: var(--risk-yellow);
+    --heat-orange: var(--risk-orange);
+    --heat-red: var(--risk-red);
 }
 
 /* ==================== DARK THEME (DEFAULT) ==================== */
 :root,
 [data-theme="dark"] {
-    --risk-green-bg: rgba(34, 197, 94, 0.10);
-    --risk-yellow-bg: rgba(234, 179, 8, 0.10);
-    --risk-orange-bg: rgba(249, 115, 22, 0.10);
-    --risk-red-bg: rgba(239, 68, 68, 0.10);
+    --color-bg: #0f1211;            /* blackwater */
+    --color-bg-elevated: #171b19;
+    --color-bg-hover: #212624;
+    --color-text: #ece8dc;
+    --color-text-secondary: #b9b5a8;
+    --color-text-muted: #96938a;
+    --color-border: #3a3f3b;        /* hairlines */
+    --color-rule: #ece8dc;          /* heavy rules */
+    --ink: #cfd6ee;                 /* pen strokes: pale blue */
+    --color-primary: #cfd6ee;
 
-    --color-primary: #3b82f6;
-    --color-primary-hover: #2563eb;
+    --risk-green: #3fae62;
+    --risk-yellow: #e6b90f;
+    --risk-orange: #f07a1a;
+    --risk-red: #ef4638;
 
-    /* Surfaces */
-    --color-bg: #0b1120;
-    --color-bg-elevated: #141d2f;
-    --color-bg-widget: rgba(20, 29, 47, 0.7);
-    --color-bg-hover: #1e2d45;
-    --color-border: rgba(71, 85, 105, 0.4);
-    --color-border-light: rgba(100, 116, 139, 0.3);
-
-    /* Glass */
-    --glass-bg: rgba(20, 29, 47, 0.6);
-    --glass-border: rgba(148, 163, 184, 0.1);
-    --glass-blur: 16px;
-    --glass-shadow: 0 4px 30px rgba(0, 0, 0, 0.3);
-
-    /* Text */
-    --color-text: #f1f5f9;
-    --color-text-secondary: #94a3b8;
-    --color-text-muted: #64748b;
-
-    /* Shadows */
-    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.2);
-    --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.25);
-    --shadow-lg: 0 8px 30px rgba(0, 0, 0, 0.35);
-    --shadow-glow-green: 0 0 20px rgba(34, 197, 94, 0.15);
-    --shadow-glow-yellow: 0 0 20px rgba(234, 179, 8, 0.15);
-    --shadow-glow-orange: 0 0 20px rgba(249, 115, 22, 0.15);
-    --shadow-glow-red: 0 0 20px rgba(239, 68, 68, 0.15);
-
-    /* Semantic tints (for timeline hazards, alerts, etc.) */
-    --tint-accent: rgba(249, 115, 22, 0.06);
-    --tint-accent-border: rgba(249, 115, 22, 0.3);
-    --tint-danger: rgba(239, 68, 68, 0.06);
-    --tint-warning: rgba(234, 179, 8, 0.06);
-    --tint-info: rgba(59, 130, 246, 0.1);
-    --tint-text-shadow: rgba(0, 0, 0, 0.2);
-    --tint-marker-shadow: rgba(0, 0, 0, 0.5);
-    --tint-shimmer: rgba(255, 255, 255, 0.03);
-
-    /* Decision timeline */
-    --milestone-past: #64748b;
-    --milestone-active: #f97316;
-    --milestone-future: #334155;
-
-    /* Theme toggle icon */
-    --theme-icon-color: var(--color-text-secondary);
-
-    /* Conference identity. Deliberately clear of the risk hues (green/yellow/orange/red)
-       so a conference can never be mistaken for a risk level. */
-    --conf-north: #38bdf8;
-    --conf-south: #a78bfa;
-    --conf-all: #cbd5e1;
+    --conf-north: #5cc4f0;
+    --conf-south: #b79cf5;
+    --conf-all: #cfcbbf;
 }
 
 /* ==================== LIGHT THEME ==================== */
 [data-theme="light"] {
-    --risk-green-bg: rgba(22, 163, 74, 0.08);
-    --risk-yellow-bg: rgba(202, 138, 4, 0.08);
-    --risk-orange-bg: rgba(234, 88, 12, 0.08);
-    --risk-red-bg: rgba(220, 38, 38, 0.08);
+    --color-bg: #e9e7e0;            /* sugar sand */
+    --color-bg-elevated: #f3f1eb;
+    --color-bg-hover: #dcd9d0;
+    --color-text: #15171c;
+    --color-text-secondary: #3d4048;
+    --color-text-muted: #55585f;
+    --color-border: #b9b6ab;
+    --color-rule: #15171c;
+    --ink: #23306f;                 /* ballpoint blue */
+    --color-primary: #23306f;
 
-    --color-primary: #2563eb;
-    --color-primary-hover: #1d4ed8;
+    /* Text and stroke set: darkened so it passes 4.5:1 on sugar sand */
+    --risk-green: #1a6b35;
+    --risk-yellow: #755a00;
+    --risk-orange: #9c3f00;
+    --risk-red: #a81d17;
 
-    /* Surfaces */
-    --color-bg: #f8fafc;
-    --color-bg-elevated: #ffffff;
-    --color-bg-widget: rgba(255, 255, 255, 0.8);
-    --color-bg-hover: #f1f5f9;
-    --color-border: rgba(148, 163, 184, 0.3);
-    --color-border-light: rgba(148, 163, 184, 0.2);
-
-    /* Glass */
-    --glass-bg: rgba(255, 255, 255, 0.7);
-    --glass-border: rgba(148, 163, 184, 0.2);
-    --glass-blur: 16px;
-    --glass-shadow: 0 4px 30px rgba(0, 0, 0, 0.08);
-
-    /* Text */
-    --color-text: #0f172a;
-    --color-text-secondary: #475569;
-    --color-text-muted: #94a3b8;
-
-    /* Shadows */
-    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.05);
-    --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.08);
-    --shadow-lg: 0 8px 30px rgba(0, 0, 0, 0.1);
-    --shadow-glow-green: 0 0 20px rgba(22, 163, 74, 0.1);
-    --shadow-glow-yellow: 0 0 20px rgba(202, 138, 4, 0.1);
-    --shadow-glow-orange: 0 0 20px rgba(234, 88, 12, 0.1);
-    --shadow-glow-red: 0 0 20px rgba(220, 38, 38, 0.1);
-
-    /* Semantic tints */
-    --tint-accent: rgba(249, 115, 22, 0.05);
-    --tint-accent-border: rgba(249, 115, 22, 0.25);
-    --tint-danger: rgba(220, 38, 38, 0.05);
-    --tint-warning: rgba(202, 138, 4, 0.05);
-    --tint-info: rgba(37, 99, 235, 0.06);
-    --tint-text-shadow: rgba(0, 0, 0, 0.1);
-    --tint-marker-shadow: rgba(0, 0, 0, 0.2);
-    --tint-shimmer: rgba(0, 0, 0, 0.03);
-
-    /* Decision timeline */
-    --milestone-past: #94a3b8;
-    --milestone-active: #ea580c;
-    --milestone-future: #cbd5e1;
-
-    --theme-icon-color: var(--color-text-secondary);
-
-    /* Conference identity (darker for contrast on light surfaces) */
-    --conf-north: #0284c7;
-    --conf-south: #7c3aed;
-    --conf-all: #475569;
+    --conf-north: #0b5a80;
+    --conf-south: #5b2bbf;
+    --conf-all: #3d4048;
 }
 
 /* ==================== OS PREFERENCE (AUTO) ==================== */
 @media (prefers-color-scheme: light) {
     :root:not([data-theme]) {
-        --risk-green-bg: rgba(22, 163, 74, 0.08);
-        --risk-yellow-bg: rgba(202, 138, 4, 0.08);
-        --risk-orange-bg: rgba(234, 88, 12, 0.08);
-        --risk-red-bg: rgba(220, 38, 38, 0.08);
+        --color-bg: #e9e7e0;            /* sugar sand */
+        --color-bg-elevated: #f3f1eb;
+        --color-bg-hover: #dcd9d0;
+        --color-text: #15171c;
+        --color-text-secondary: #3d4048;
+        --color-text-muted: #55585f;
+        --color-border: #b9b6ab;
+        --color-rule: #15171c;
+        --ink: #23306f;                 /* ballpoint blue */
+        --color-primary: #23306f;
 
-        --color-primary: #2563eb;
-        --color-primary-hover: #1d4ed8;
+        /* Text and stroke set: darkened so it passes 4.5:1 on sugar sand */
+        --risk-green: #1a6b35;
+        --risk-yellow: #755a00;
+        --risk-orange: #9c3f00;
+        --risk-red: #a81d17;
 
-        --color-bg: #f8fafc;
-        --color-bg-elevated: #ffffff;
-        --color-bg-widget: rgba(255, 255, 255, 0.8);
-        --color-bg-hover: #f1f5f9;
-        --color-border: rgba(148, 163, 184, 0.3);
-        --color-border-light: rgba(148, 163, 184, 0.2);
-
-        --glass-bg: rgba(255, 255, 255, 0.7);
-        --glass-border: rgba(148, 163, 184, 0.2);
-        --glass-blur: 16px;
-        --glass-shadow: 0 4px 30px rgba(0, 0, 0, 0.08);
-
-        --color-text: #0f172a;
-        --color-text-secondary: #475569;
-        --color-text-muted: #94a3b8;
-
-        --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.05);
-        --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.08);
-        --shadow-lg: 0 8px 30px rgba(0, 0, 0, 0.1);
-        --shadow-glow-green: 0 0 20px rgba(22, 163, 74, 0.1);
-        --shadow-glow-yellow: 0 0 20px rgba(202, 138, 4, 0.1);
-        --shadow-glow-orange: 0 0 20px rgba(234, 88, 12, 0.1);
-        --shadow-glow-red: 0 0 20px rgba(220, 38, 38, 0.1);
-
-        --tint-accent: rgba(249, 115, 22, 0.05);
-        --tint-accent-border: rgba(249, 115, 22, 0.25);
-        --tint-danger: rgba(220, 38, 38, 0.05);
-        --tint-warning: rgba(202, 138, 4, 0.05);
-        --tint-info: rgba(37, 99, 235, 0.06);
-        --tint-text-shadow: rgba(0, 0, 0, 0.1);
-        --tint-marker-shadow: rgba(0, 0, 0, 0.2);
-        --tint-shimmer: rgba(0, 0, 0, 0.03);
-
-        --milestone-past: #94a3b8;
-        --milestone-active: #ea580c;
-        --milestone-future: #cbd5e1;
-
-        --conf-north: #0284c7;
-        --conf-south: #7c3aed;
-        --conf-all: #475569;
+        --conf-north: #0b5a80;
+        --conf-south: #5b2bbf;
+        --conf-all: #3d4048;
     }
 }

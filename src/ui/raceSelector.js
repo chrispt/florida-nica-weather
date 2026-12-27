@@ -1,5 +1,5 @@
 /**
- * Race Selector — compact dropdown in the header for quick race switching
+ * Race Selector: compact dropdown above the event name for quick race switching
  */
 
 import { RACES } from '../config/raceSchedule.js';
@@ -25,6 +25,7 @@ export function renderRaceSelector(container, onSelect) {
 
     container.innerHTML = `
         <div class="race-selector">
+            <label class="race-selector__label" for="race-select">Change event</label>
             <select class="race-selector__select" id="race-select" aria-label="Select race">
                 ${upcoming.length > 0 ? `<optgroup label="Upcoming">${upcoming.map(optionHtml).join('')}</optgroup>` : ''}
                 ${past.length > 0 ? `<optgroup label="Completed">${past.map(optionHtml).join('')}</optgroup>` : ''}

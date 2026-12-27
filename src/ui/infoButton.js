@@ -55,7 +55,7 @@ export function setupInfoButtons(container) {
             popover.dataset.helpKey = key;
             popover.textContent = text;
 
-            // Append to body to escape stacking contexts (backdrop-filter on parent sections)
+            // Append to body to escape stacking contexts
             const rect = btn.getBoundingClientRect();
             popover.style.top = `${rect.bottom + 4}px`;
             popover.style.left = `${rect.left}px`;

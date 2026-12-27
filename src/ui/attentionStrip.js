@@ -9,6 +9,7 @@ import { getRaceStatus, formatRaceDates } from '../utils/dateUtils.js';
 import { filterAlertsForRaceWindow } from '../api/nwsAlerts.js';
 import { describeDayHazard } from '../config/riskAssessment.js';
 import store from '../state/store.js';
+import { levelSwatch, isIssued } from './penMarks.js';
 
 const LEVEL_RANK = { RED: 3, ORANGE: 2, YELLOW: 1 };
 const CONFERENCE_SHORT = { all: 'All', north: 'North', south: 'South' };
@@ -38,6 +39,7 @@ export function getAttentionItems(riskData, alertsData, now = new Date()) {
             race, level, rank: LEVEL_RANK[level] || 0,
             dayLabel: worstDay && race.dates.start !== race.dates.end ? worstDay.label : '',
             driver,
+            issued: hasScore && isIssued(risk),
             alertEvent: alerts.length > 0 ? alerts[0].event : null
         });
     }
@@ -55,14 +57,14 @@ export function renderAttentionStrip(container, onSelect) {
         return;
     }
 
-    const rows = items.map(({ race, level, rank, dayLabel, driver, alertEvent }) => {
+    const rows = items.map(({ race, level, rank, dayLabel, driver, issued, alertEvent }) => {
         const detail = [dayLabel, driver].filter(Boolean).join(': ');
         return `
             <button type="button" class="attention-item attention-item--${rank ? level : 'alert-only'}" data-race-id="${race.id}">
                 <span class="attention-item__name">${escapeHtml(race.name)}</span>
                 <span class="race-card__conf race-card__conf--${race.conference}" title="${CONFERENCE_LABELS[race.conference]}">${CONFERENCE_SHORT[race.conference]}</span>
                 <span class="attention-item__date">${formatRaceDates(race)}</span>
-                ${rank ? `<span class="attention-item__level">${level}</span>` : ''}
+                ${rank ? `<span class="attention-item__level">${levelSwatch(level, { solid: issued, seed: race.id })}${level}</span>` : ''}
                 ${detail ? `<span class="attention-item__driver">${escapeHtml(detail)}</span>` : ''}
                 ${alertEvent ? `<span class="attention-item__alert" title="${escapeHtml(alertEvent)}">NWS alert</span>` : ''}
             </button>`;
@@ -70,7 +72,7 @@ export function renderAttentionStrip(container, onSelect) {
 
     container.innerHTML = `
         <div class="attention-strip" role="region" aria-label="Events needing attention">
-            <div class="attention-strip__title">Needs attention</div>
+            <div class="attention-strip__title section__title">Needs attention</div>
             <div class="attention-strip__list">${rows}</div>
         </div>`;
 

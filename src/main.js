@@ -1,5 +1,5 @@
 /**
- * Main entry point — orchestrates data fetching, risk assessment, and UI rendering
+ * Main entry point: orchestrates data fetching, risk assessment, and UI rendering
  */
 
 import store from './state/store.js';
@@ -36,6 +36,7 @@ import {
 } from './utils/raceDayLogic.js';
 import { renderRaceDayPanel, alertOnNewStrike } from './ui/raceDayPanel.js';
 import { renderInfoButton, setupInfoButtons } from './ui/infoButton.js';
+import { penOutline } from './ui/penMarks.js';
 import { startLightningMonitor, stopLightningMonitor, getLightningStrikeData } from './api/blitzortung.js';
 import { renderLightningMonitor, destroyLightningMonitor } from './ui/lightningMonitor.js';
 
@@ -182,9 +183,14 @@ async function init() {
             const riskData = { ...store.get('riskData') };
             const climateDeparture = riskData[race.id]?.trailDamageDetails?.climateDeparture || null;
             const aqiDataForRace = store.get('aqiData')[race.id] || null;
+            const hadLiveStrike = !!riskData[race.id]?.days?.some(d => d.liveStrike);
             riskData[race.id] = assessRaceRisk(weatherData, race, alerts, climateDeparture, aqiDataForRace, strikeData);
             store.set('riskData', riskData);
             renderRiskBanner(riskContainer, riskData[race.id], race);
+            // The Day draws a detected strike, so redraw it when that starts or ends
+            if (hadLiveStrike !== riskData[race.id].days.some(d => d.liveStrike)) {
+                renderHourlyTimeline(hourlyContainer, weatherData, race, riskData[race.id], alerts);
+            }
         }
     });
 
@@ -370,7 +376,7 @@ async function fetchAllWeatherData() {
 }
 
 /**
- * Get races that need weather data — remaining + active
+ * Get races that need weather data: remaining + active
  */
 function getRelevantRaces() {
     const remaining = getRemainingRaces();
@@ -412,12 +418,12 @@ function renderActiveRace() {
     renderAlertsBanner(alertsContainer, alertsDataForRace);
     renderDecisionTimeline(timelineContainer, race, riskData, weatherData);
     renderWeatherDetails(weatherContainer, weatherData, race, nowcastData, climateDeparture, aqiDataForRace);
-    renderHourlyTimeline(hourlyContainer, weatherData, race);
-
-    // Share button in the risk banner header area
     const eventAlerts = alertsDataForRace
         ? filterAlertsForRaceWindow(alertsDataForRace.alerts, race)
         : [];
+    renderHourlyTimeline(hourlyContainer, weatherData, race, riskData, eventAlerts);
+
+    // Share button in the risk banner header area
     renderShareButton(riskContainer, race, riskData, weatherData, eventAlerts);
 
     renderRaceDay();
@@ -539,7 +545,7 @@ function updateStaleness() {
 }
 
 /**
- * Handle race card click — switch detail view
+ * Handle race card click: switch detail view
  */
 function handleRaceClick(raceId) {
     store.set('activeRaceId', raceId);
@@ -612,14 +618,17 @@ function updateLastFetchDisplay() {
 }
 
 function showLoading(show) {
-    if (errorContainer) errorContainer.innerHTML = '';
+    // Clear the last error only when a new load starts. Clearing it when the load ends
+    // wiped the error that load had just shown.
+    if (show && errorContainer) errorContainer.innerHTML = '';
 
     if (show) {
         // Show skeleton loaders for sections that haven't loaded yet
         if (!store.get('weatherData') || Object.keys(store.get('weatherData')).length === 0) {
             if (riskContainer) {
                 riskContainer.innerHTML = `
-                    <div class="skeleton" style="border: 2px solid var(--color-border); margin-bottom: var(--space-lg);">
+                    <div class="skeleton skeleton--statement">
+                        ${penOutline({ width: 600, height: 200, seed: 'loading' })}
                         <div class="skeleton__line skeleton__line--heading"></div>
                         <div class="skeleton__line skeleton__line--long"></div>
                         <div class="skeleton__line skeleton__line--medium"></div>

@@ -1,5 +1,5 @@
 /**
- * All races card grid with mini risk badges
+ * All races as ruled rows with a level swatch
  */
 
 import { RACES, SEASON, CONFERENCE_LABELS } from '../config/raceSchedule.js';
@@ -8,8 +8,9 @@ import { renderSeasonTimeline } from './seasonTimeline.js';
 import { renderFloridaMap } from './floridaMap.js';
 import { STORAGE_KEYS } from '../config/constants.js';
 import store from '../state/store.js';
+import { levelSwatch, isIssued } from './penMarks.js';
 
-// Short conference labels — the cards are narrow, so the full
+// Short conference labels: the rows are narrow, so the full
 // "North Conference" wraps awkwardly at mobile widths.
 const CONFERENCE_SHORT = { all: 'All', north: 'North', south: 'South' };
 
@@ -66,8 +67,8 @@ export function renderAllRaces(container, onRaceClick) {
             && (confidence.level === 'low' || confidence.level === 'outlook');
 
         const badge = hasScore
-            ? `<span class="race-card__badge race-card__badge--${risk.level}${isTentative ? ' race-card__badge--tentative' : ''}"${isTentative ? ' title="Forecast can still change"' : ''}>${risk.level} ${risk.overall}</span>`
-            : `<span class="race-card__badge race-card__badge--none">${risk && status === 'upcoming' ? 'No forecast' : '--'}</span>`;
+            ? `<span class="race-card__badge race-card__badge--${risk.level}${isTentative ? ' race-card__badge--tentative' : ''}"${isTentative ? ' title="Forecast can still change"' : ''}>${levelSwatch(risk.level, { solid: isIssued(risk), tentative: isTentative, seed: race.id })}${risk.level} ${risk.overall}</span>`
+            : `<span class="race-card__badge race-card__badge--none"><span class="swatch swatch--none" aria-hidden="true"></span>${risk && status === 'upcoming' ? 'No forecast' : '--'}</span>`;
 
         // Races carry their season race number; adventure days sit outside
         // that count, so they get a marker instead.
@@ -90,21 +91,22 @@ export function renderAllRaces(container, onRaceClick) {
 
         return `
             <button class="race-card${statusClass}${isTentative ? ' race-card--tentative' : ''}" data-race-id="${race.id}" type="button" aria-label="View ${race.name} weather details">
-                <div class="race-card__header">
-                    ${marker}
-                    ${badge}
-                </div>
-                <div class="race-card__name">${race.name}</div>
-                <div class="race-card__venue">${race.venue} — ${race.city}</div>
-                <div class="race-card__dates">${conference}${formatRaceDates(race)}</div>
-                <div class="race-card__status">${statusText}</div>
+                <span class="race-card__dates">${formatRaceDates(race)}</span>
+                ${marker}
+                <span class="race-card__main">
+                    <span class="race-card__name">${race.name}</span>
+                    <span class="race-card__venue">${race.venue}, ${race.city}</span>
+                    <span class="race-card__status">${statusText}</span>
+                </span>
+                ${conference}
+                ${badge}
             </button>`;
     }).join('');
 
     container.innerHTML = `
-        <div class="all-races">
+        <div class="all-races section">
             <div class="all-races__head">
-                <div class="all-races__title">Season ${SEASON} — All Events</div>
+                <div class="all-races__title section__title">Season ${SEASON} · All Events</div>
                 <div class="view-toggle" role="group" aria-label="Event view">
                     <button type="button" class="view-toggle__btn" data-view="timeline" aria-pressed="${view === 'timeline'}">Timeline</button>
                     <button type="button" class="view-toggle__btn" data-view="map" aria-pressed="${view === 'map'}">Map</button>
@@ -127,7 +129,7 @@ export function renderAllRaces(container, onRaceClick) {
         });
     });
 
-    // Click handlers — all races are clickable, including past ones
+    // Click handlers: all races are clickable, including past ones
     container.querySelectorAll('.race-card').forEach(card => {
         card.addEventListener('click', () => {
             const raceId = parseInt(card.dataset.raceId, 10);

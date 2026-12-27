@@ -1,10 +1,11 @@
 /**
- * Precipitation Nowcast Widget — 15-minute resolution for the next 2 hours
+ * Precipitation Nowcast Widget: 15-minute resolution for the next 2 hours
  * Only shown when a race is within 2 days
  */
 
 import { formatPrecipitation } from '../utils/formatting.js';
 import { renderInfoButton } from './infoButton.js';
+import { hatch } from './penMarks.js';
 
 /**
  * Render the nowcast widget
@@ -31,12 +32,12 @@ export function renderNowcastWidget(nowcastData) {
         const time = new Date(d.time);
         const timeStr = time.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
         const barClass = d.precipitation > 5 ? 'nowcast-bar--heavy' : d.precipitation > 0 ? 'nowcast-bar--rain' : 'nowcast-bar--dry';
-        return `<div class="nowcast-bar ${barClass}" style="height: ${height}%" title="${timeStr}: ${formatPrecipitation(d.precipitation)}"></div>`;
+        return `<div class="nowcast-bar ${barClass}" style="height: ${height}%" title="${timeStr}: ${formatPrecipitation(d.precipitation)}">${d.precipitation > 0 ? hatch({ width: 200, height: 60, density: 0.8, seed: d.time }) : ''}</div>`;
     }).join('');
 
     return `
         <div class="widget widget--full">
-            <div class="widget__title">Next 2 Hours — Precipitation Nowcast ${renderInfoButton('nowcast')}</div>
+            <div class="widget__title">Next 2 Hours · Precipitation Nowcast ${renderInfoButton('nowcast')}</div>
             <div class="nowcast-summary">
                 <span class="nowcast-summary__text">${summaryText}</span>
                 ${hasAnyRain ? `<span class="nowcast-trend">${trendArrow} ${trendLabel}</span>` : ''}

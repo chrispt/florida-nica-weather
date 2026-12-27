@@ -9,6 +9,7 @@
 html {
     font-size: 16px;
     -webkit-text-size-adjust: 100%;
+    overflow-x: clip;
 }
 
 body {
@@ -17,7 +18,20 @@ body {
     color: var(--color-text);
     line-height: 1.5;
     min-height: 100vh;
+    font-variant-numeric: tabular-nums;
+    overflow-x: clip;
     transition: background-color 0.3s ease, color 0.3s ease;
+}
+
+select,
+input {
+    font: inherit;
+    accent-color: var(--ink);
+}
+
+:focus-visible {
+    outline: 2px solid var(--color-text);
+    outline-offset: 2px;
 }
 
 a {
@@ -47,4 +61,12 @@ button {
     overflow: hidden;
     clip: rect(0, 0, 0, 0);
     border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+        animation: none !important;
+        transition: none !important;
+        scroll-behavior: auto !important;
+    }
 }

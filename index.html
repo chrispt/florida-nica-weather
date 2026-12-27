@@ -3,34 +3,27 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="description" content="Race weather dashboard for Florida NICA mountain bike season — lightning, trail conditions, and risk assessment">
-    <meta name="theme-color" content="#0b1120">
+    <meta name="description" content="Race weather dashboard for Florida NICA mountain bike season: lightning, trail conditions, and risk assessment">
+    <meta name="theme-color" content="#0f1211">
     <title>Florida NICA Race Weather</title>
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&family=Atkinson+Hyperlegible+Next:wght@200..800&display=swap" rel="stylesheet">
 
     <link rel="stylesheet" href="/styles/base.css">
     <link rel="stylesheet" href="/styles/main.css">
 </head>
 <body>
     <div class="app" id="app">
-        <!-- Header — sticky -->
+        <!-- Masthead -->
         <header class="header" id="main-header">
-            <div class="header__brand">
-                <h1 class="header__title">Florida <span class="header__accent">NICA</span> Race Weather</h1>
-            </div>
-            <div class="header__center">
-                <div id="race-selector"></div>
-            </div>
+            <h1 class="header__title">Florida NICA race weather</h1>
             <div class="header__meta">
-                <div id="theme-toggle"></div>
-                <div id="unit-toggle"></div>
-                <div id="notification-bell"></div>
                 <span id="last-update"></span>
-                <button class="header__refresh-btn" id="refresh-btn" aria-label="Refresh weather data">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M23 4v6h-6"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+                <button type="button" class="header__refresh-btn" id="refresh-btn" aria-label="Refresh weather data">
+                    <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M23 4v6h-6"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+                    <span>Refresh</span>
                 </button>
             </div>
         </header>
@@ -47,10 +40,18 @@
         <!-- Error container -->
         <div id="error-container"></div>
 
-        <!-- Above the fold: Hero + Risk side by side -->
+        <!-- Statement: event, level and the level field -->
         <div class="above-fold" id="above-fold">
+            <div id="race-selector"></div>
             <div id="hero"></div>
             <div id="risk-banner"></div>
+        </div>
+
+        <!-- Tools -->
+        <div class="tools">
+            <div id="unit-toggle"></div>
+            <div id="theme-toggle"></div>
+            <div id="notification-bell"></div>
         </div>
 
         <!-- NWS Alerts -->
@@ -59,17 +60,17 @@
         <!-- Real-time lightning monitor -->
         <div id="lightning-monitor"></div>
 
-        <!-- Decision timeline — horizontal stepper -->
-        <div id="decision-timeline"></div>
-
-        <!-- Weather detail widgets -->
-        <div id="weather-details"></div>
-
-        <!-- Hourly timeline -->
+        <!-- The Day: hour by hour -->
         <div id="hourly-timeline"></div>
 
+        <!-- Suggested check-ins: ruled countdown line -->
+        <div id="decision-timeline"></div>
+
+        <!-- Weather details ledger -->
+        <div id="weather-details"></div>
+
         <!-- Weather policy: collapsed by default -->
-        <details class="policy-section">
+        <details class="policy-section section">
             <summary class="policy-section__toggle">NICA and Florida Weather Policy</summary>
             <div class="policy-section__content">
                 <ul class="policy-section__list">
@@ -89,7 +90,7 @@
             </div>
         </details>
 
-        <!-- All races — horizontal strip -->
+        <!-- All events -->
         <div id="all-races"></div>
 
         <!-- Footer -->

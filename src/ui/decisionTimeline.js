@@ -9,8 +9,9 @@
 
 import { daysUntilEventEnd, getRacingDay, easternInstant, EVENT_TIMEZONE } from '../utils/dateUtils.js';
 import { formatTemperature } from '../utils/formatting.js';
-import { getWeatherIcon } from '../config/weatherCodes.js';
+import { getWeatherDescription } from '../config/weatherCodes.js';
 import { renderInfoButton, setupInfoButtons } from './infoButton.js';
+import { skyGlyph, levelSwatch, isIssued } from './penMarks.js';
 
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -107,10 +108,10 @@ export function renderDecisionTimeline(container, race, riskData, weatherData) {
 
         let snapshotHtml = '';
         if (snapshot) {
-            const icon = getWeatherIcon(snapshot.weatherCode);
             snapshotHtml = `
                 <div class="dt-milestone__snapshot">
-                    <span class="dt-milestone__snapshot-icon">${icon.icon}</span>
+                    <span class="dt-milestone__snapshot-icon">${skyGlyph(snapshot, 24)}</span>
+                    <span>${getWeatherDescription(snapshot.weatherCode)}</span>
                     <span>${formatTemperature(snapshot.temperature)}</span>
                     <span>${Math.round(snapshot.precipProbability || 0)}% precip</span>
                 </div>`;
@@ -138,11 +139,11 @@ export function renderDecisionTimeline(container, race, riskData, weatherData) {
     const riskSummary = hasForecast ? riskData.summary : (riskData ? 'No forecast yet' : 'Loading...');
 
     container.innerHTML = `
-        <div class="decision-timeline">
+        <div class="decision-timeline section">
             <div class="decision-timeline__header">
-                <div class="decision-timeline__title">Suggested check-ins (dashboard schedule, not league policy) ${renderInfoButton('decisionTimeline')}</div>
+                <div class="decision-timeline__title section__title">Suggested check-ins (dashboard schedule, not league policy) ${renderInfoButton('decisionTimeline')}</div>
                 <div class="decision-timeline__status">
-                    <span class="dt-status-badge dt-status-badge--${riskLevel}">${riskBadgeText}</span>
+                    <span class="dt-status-badge dt-status-badge--${riskLevel}">${hasForecast ? levelSwatch(riskLevel, { solid: isIssued(riskData), seed: race.id }) : ''}${riskBadgeText}</span>
                     <span class="decision-timeline__summary">${riskSummary}</span>
                 </div>
             </div>
