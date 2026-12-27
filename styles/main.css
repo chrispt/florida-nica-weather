@@ -466,7 +466,8 @@
     border-left: 1px solid var(--color-border);
 }
 .unit-toggle__btn--active { background: var(--color-text); color: var(--color-bg); }
-.theme-toggle,
+/* Theme: Light | Dark | System, the same control with words instead of unit signs */
+.theme-choice .unit-toggle__btn { padding: 0 var(--space-sm); font-size: 0.875rem; }
 .notif-bell {
     display: inline-flex;
     align-items: center;
@@ -477,7 +478,7 @@
     font-weight: 700;
     border: 1px solid var(--color-border);
 }
-.theme-toggle:hover, .notif-bell:hover { background: var(--color-bg-hover); }
+.notif-bell:hover { background: var(--color-bg-hover); }
 #notification-bell { position: relative; }
 .notif-bell__badge {
     display: inline-flex;
