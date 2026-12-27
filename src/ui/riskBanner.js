@@ -19,6 +19,7 @@ import { renderInfoButton, setupInfoButtons } from './infoButton.js';
 import {
     hatch, levelSwatch, dayIssued, eventIssued, renderIssuedNotes, hazardDay, LEVEL_DENSITY
 } from './penMarks.js';
+import { AWAITING_TEXT } from './loadStatus.js';
 
 const escapeHtml = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -31,9 +32,19 @@ export function isAwaitingForecast(risk) {
 }
 
 export function renderRiskBanner(container, risk, race,
-    { noData = false, weatherData = null, issued: unknownIssued = null, alertsMissing = false } = {}) {
+    { noData = false, weatherData = null, issued: unknownIssued = null, alertsMissing = false,
+        alertsSince = null, awaiting = false, strike = [] } = {}) {
     const alertsNote = alertsMissing
-        ? '<div class="risk-hours-note">NWS alerts not loaded for this event. Check weather.gov.</div>' : '';
+        ? '<div class="risk-hours-note">NWS alerts not loaded for this event. Check weather.gov.</div>'
+        : alertsSince
+            ? `<div class="risk-hours-note">NWS alert updates are failing. Alerts last loaded ${alertsSince}; newer ones would not show. Check weather.gov.</div>`
+            : '';
+    // Live feed, not forecast data: first in the banner, and not greyed when weather is stale
+    const live = [
+        strike.length ? renderIssuedNotes({ solid: false, lesser: strike }) : '',
+        awaiting ? `<span class="banner-live__awaiting">${AWAITING_TEXT}</span>` : ''
+    ].join('');
+    const liveNote = live ? `<div class="banner-live">${live}</div>` : '';
 
     if (!risk || risk.overall === undefined) {
         // Past events are not fetched again, so missing data there is not a load failure
@@ -44,6 +55,7 @@ export function renderRiskBanner(container, risk, race,
         const notes = !past && unknownIssued ? renderIssuedNotes(unknownIssued) : '';
         container.innerHTML = `
             <div class="risk-banner risk-banner--PENDING risk-banner--quiet">
+                ${liveNote}
                 <div class="risk-banner__header">
                     <span class="risk-banner__level">${title}</span>
                 </div>
@@ -63,6 +75,7 @@ export function renderRiskBanner(container, risk, race,
             : `No risk score yet. ${forecastArrival(race)}`;
         container.innerHTML = `
             <div class="risk-banner risk-banner--PENDING risk-banner--quiet" role="region" aria-label="Race risk assessment">
+                ${liveNote}
                 <div class="risk-banner__header">
                     <span class="risk-banner__level">${past ? 'No forecast' : 'Awaiting forecast'}</span>
                 </div>
@@ -79,12 +92,14 @@ export function renderRiskBanner(container, risk, race,
         container.innerHTML = `
             <div class="risk-banner risk-banner--${risk.level}" role="region" aria-label="Race risk assessment">
                 <div class="level-field ${eventIssued(risk).solid ? 'level-field--solid' : 'level-field--pen'}"></div>
+                ${liveNote}
                 <div class="risk-banner__header">
                     <span class="risk-banner__level">${risk.level} <span class="risk-banner__level-sub">weather risk</span></span>
                 </div>
                 <div class="nws-override-badge">NWS alert: ${escapeHtml(risk.nwsOverrideEvent)}</div>
                 <div class="risk-banner__summary">${escapeHtml(risk.summary)}</div>
                 <div class="risk-hours-note">No forecast score yet.${race ? ` ${forecastArrival(race)}` : ''}</div>
+                ${alertsNote}
                 ${renderDayRows(risk.days)}
                 ${renderHoursNote(race)}
             </div>`;
@@ -116,6 +131,7 @@ export function renderRiskBanner(container, risk, race,
                     ${renderInfoButton('riskBanner')}
                 </span>
             </div>
+            ${liveNote}
             <div class="risk-banner__header">
                 <span class="risk-banner__level">${level} <span class="risk-banner__level-sub">weather risk</span></span>
             </div>

@@ -108,12 +108,12 @@ function getMilestoneSnapshot(weatherData, race, hoursBeforeRace) {
  * @param {object} race
  * @param {object} riskData
  * @param {object} weatherData
- * @param {{noData?: boolean, issued?: object, alertsMissing?: boolean}} [options] - the load
- *   finished without weather for this event, what was still issued or detected, and whether
- *   its NWS alerts never loaded
+ * @param {{noData?: boolean, issued?: object, alertsProblem?: string}} [options] - the load
+ *   finished without weather for this event, what was still issued or detected, and the line
+ *   on NWS alerts that never loaded or stopped updating
  */
 export function renderDecisionTimeline(container, race, riskData, weatherData,
-    { noData = false, issued: unknownIssued = null, alertsMissing = false } = {}) {
+    { noData = false, issued: unknownIssued = null, alertsProblem = '' } = {}) {
     if (!container) return;
 
     const currentWindow = getCurrentDecisionWindow(race);
@@ -175,7 +175,7 @@ export function renderDecisionTimeline(container, race, riskData, weatherData,
                 <div class="decision-timeline__status">
                     <span class="dt-status-badge dt-status-badge--${riskLevel}">${hasLevel ? levelSwatch(riskLevel, { solid: issued.solid, seed: race.id }) : ''}${riskBadgeText}</span>
                     ${renderIssuedNotes(issued)}
-                    <span class="decision-timeline__summary">${riskSummary}${alertsMissing ? ' · NWS alerts not loaded' : ''}</span>
+                    <span class="decision-timeline__summary">${riskSummary}${alertsProblem ? ` · ${alertsProblem}` : ''}</span>
                 </div>
             </div>
             <div class="decision-timeline__line">

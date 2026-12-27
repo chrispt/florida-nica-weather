@@ -5,16 +5,19 @@
 import { RACES, CONFERENCE_LABELS } from '../config/raceSchedule.js';
 import { formatRaceDates, formatForecastOpenDate, formatHour12, isRaceDayForRace, getRaceStatus, EVENT_TIMEZONE } from '../utils/dateUtils.js';
 import { describeDayHazard } from '../config/riskAssessment.js';
-import { isDataDue, expiredNote } from './loadStatus.js';
+import {
+    isDataDue, expiredNote, alertsFailingSince, isAwaitingClear, AWAITING_TEXT
+} from './loadStatus.js';
 import store from '../state/store.js';
 
 /**
  * Generate plain-text status for pasting into a group text.
  * @param {Array} alerts - NWS alerts already filtered to event hours
- * @param {{alertsLoaded?: boolean, liveStrike?: boolean, loadFinished?: boolean}} [status]
+ * @param {{alertsLoaded?: boolean, alertsSince?: string|null, liveStrike?: boolean,
+ *   awaiting?: boolean, loadFinished?: boolean}} [status]
  */
 export function generateStatusText(race, riskData, weatherData, alerts = [],
-    { alertsLoaded = true, liveStrike = false, loadFinished = true } = {}) {
+    { alertsLoaded = true, alertsSince = null, liveStrike = false, awaiting = false, loadFinished = true } = {}) {
     const typeLabel = race.eventType === 'race' ? 'Race' : 'Adventure Day';
     const lines = [];
     lines.push('Florida NICA Weather Status');
@@ -70,6 +73,14 @@ export function generateStatusText(race, riskData, weatherData, alerts = [],
     // A day with no forecast hours cannot carry the strike, so say it unless a day line does
     if (liveStrike && !riskData?.days?.some(d => d.forecastAvailable && d.liveStrike)) {
         lines.push('ORANGE: lightning detected within 10 miles (live feed)');
+    }
+
+    // NICA lightning wait is over but the league has not decided: never an all clear
+    if (awaiting) lines.push(AWAITING_TEXT);
+
+    if (alertsSince) {
+        lines.push('');
+        lines.push(`NWS alerts: updates failing, last loaded ${alertsSince}. Check weather.gov.`);
     }
 
     if (!alertsLoaded && isDataDue(race)) {
@@ -151,6 +162,8 @@ export function renderShareButton(container, race, riskData, weatherData, alerts
         // Read at click time: a strike can arrive after the button was drawn
         const text = generateStatusText(race, riskData, weatherData, alerts, {
             alertsLoaded: !!store.get('alertsData')[race.id],
+            alertsSince: alertsFailingSince(race, store.get('alertsData')),
+            awaiting: isAwaitingClear(race, store.get('lightningStrikes')),
             liveStrike: isRaceDayForRace(race) && store.get('lightningStrikes')[race.id]?.dangerCount > 0,
             loadFinished: !!store.get('loadFinished')
         });

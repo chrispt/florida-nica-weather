@@ -5,7 +5,7 @@
 import { RACES } from '../config/raceSchedule.js';
 import { getRaceStatus, daysUntilRace } from '../utils/dateUtils.js';
 import store from '../state/store.js';
-import { isWeatherUnknown, unmonitoredStatus, unmonitoredNote } from './loadStatus.js';
+import { isWeatherUnknown, lightningNote } from './loadStatus.js';
 
 export function renderRaceSelector(container, onSelect) {
     const activeId = store.get('activeRaceId');
@@ -22,8 +22,8 @@ export function renderRaceSelector(container, onSelect) {
         // Races are numbered within the season; adventure days sit outside
         // that count and are prefixed so they read differently in the list.
         const prefix = race.eventType === 'race' ? `#${race.raceNumber}` : 'AD';
-        const notWatched = unmonitoredNote(unmonitoredStatus(race, activeId, store.get('lightningStrikes')));
-        return `<option value="${race.id}" ${selected}>${prefix} ${race.name} ${badge}${notWatched ? ` · ${notWatched}` : ''}</option>`;
+        const lightning = lightningNote(race, activeId, store.get('lightningStrikes'));
+        return `<option value="${race.id}" ${selected}>${prefix} ${race.name} ${badge}${lightning ? ` · ${lightning}` : ''}</option>`;
     };
 
     container.innerHTML = `

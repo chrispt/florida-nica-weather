@@ -38,8 +38,9 @@ import { renderRaceDayPanel, alertOnNewStrike } from './ui/raceDayPanel.js';
 import { renderInfoButton, setupInfoButtons } from './ui/infoButton.js';
 import { penOutline } from './ui/penMarks.js';
 import { startLightningMonitor, stopLightningMonitor, getLightningStrikeData } from './api/blitzortung.js';
-import { areAlertsUnknown, unknownStatus } from './ui/loadStatus.js';
-import { getAllClearState } from './utils/raceDayLogic.js';
+import {
+    areAlertsUnknown, unknownStatus, alertsFailingSince, alertsProblem, isAwaitingClear, unscoredStrikeItems
+} from './ui/loadStatus.js';
 import { renderLightningMonitor, destroyLightningMonitor } from './ui/lightningMonitor.js';
 
 // DOM containers
@@ -122,7 +123,7 @@ function drawAttentionStrip() {
 function eventStrikeKey() {
     return RACES.filter(race => isRaceDayForRace(race)).map(race => {
         const strikes = getLightningStrikeData(race.id);
-        const awaiting = getAllClearState(strikes?.lastDangerStrikeTime ?? null).kind === 'awaiting';
+        const awaiting = isAwaitingClear(race, store.get('lightningStrikes'));
         return `${race.id}:${strikes?.dangerCount > 0}:${awaiting}`;
     }).join();
 }
@@ -145,7 +146,9 @@ function loadNotes(race) {
         issued: noData
             ? { solid: false, lesser: unknownStatus(race, alertsData, store.get('lightningStrikes')).items }
             : null,
-        alertsMissing: areAlertsUnknown(race, alertsData, weatherData, loadFinished)
+        alertsMissing: areAlertsUnknown(race, alertsData, weatherData, loadFinished),
+        alertsSince: alertsFailingSince(race, alertsData),
+        alertsProblem: alertsProblem(race, alertsData, weatherData, loadFinished)
     };
 }
 
@@ -369,9 +372,11 @@ async function fetchAllWeatherData() {
 
             // NWS alerts
             // A failed alerts request returns an empty list. Keep the last good alerts
-            // instead of reading that as "no alerts".
+            // instead of reading that as "no alerts", and mark them as not updating.
             if (alertsResult.status === 'fulfilled' && !alertsResult.value.failed) {
                 alertsData[race.id] = alertsResult.value;
+            } else if (alertsData[race.id]) {
+                alertsData[race.id] = { ...alertsData[race.id], updateFailed: true };
             }
 
             // Climate normals
@@ -544,7 +549,14 @@ function renderActiveRace() {
 
 /** The risk banner and its share button, which the banner render would otherwise remove. */
 function drawRiskBanner(race, riskData, weatherData, eventAlerts, notes) {
-    renderRiskBanner(riskContainer, riskData, race, { ...notes, weatherData });
+    const strikes = store.get('lightningStrikes');
+    renderRiskBanner(riskContainer, riskData, race, {
+        ...notes,
+        weatherData,
+        awaiting: isAwaitingClear(race, strikes),
+        // With no weather the issued notes already list a live strike
+        strike: notes.noData ? [] : unscoredStrikeItems(race, riskData, strikes)
+    });
     renderShareButton(riskContainer, race, riskData, weatherData, eventAlerts);
     applyAwaitingLayout(isAwaitingForecast(riskData));
 }
@@ -595,6 +607,7 @@ function renderRaceDay() {
         race,
         risk: store.get('riskData')[race.id],
         alerts: alertsForRace ? filterAlertsForRaceWindow(alertsForRace.alerts, race) : null,
+        alertsSince: alertsFailingSince(race, store.get('alertsData')),
         weatherData: store.get('weatherData')[race.id],
         getStrikeData: () => getLightningStrikeData(race.id)
     });
@@ -753,10 +766,23 @@ function scheduleNextRefresh() {
     }, interval);
 }
 
+/** For the header: the oldest last load among events whose alert updates are failing. */
+function headerAlertsNote() {
+    const alertsData = store.get('alertsData');
+    const [oldest] = getRelevantRaces()
+        .filter(race => alertsFailingSince(race, alertsData))
+        .sort((a, b) => alertsData[a.id].fetchedAt - alertsData[b.id].fetchedAt);
+    return oldest ? ` · NWS alerts not updating, last loaded ${alertsFailingSince(oldest, alertsData)}` : '';
+}
+
 function updateLastFetchDisplay() {
     const render = () => {
         const t = store.get('lastFetchTime');
-        if (lastUpdateEl && t) lastUpdateEl.textContent = `Updated ${formatRelativeTime(t)}`;
+        if (lastUpdateEl && t) {
+            // lastFetchTime follows weather only, so say when alerts are not keeping up
+            const failing = headerAlertsNote();
+            lastUpdateEl.textContent = `Updated ${formatRelativeTime(t)}${failing}`;
+        }
         updateStaleness();
         syncRaceDayPanel();
         // A strike change that arrived while the event dropdown was open

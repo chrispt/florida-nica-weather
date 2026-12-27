@@ -31,10 +31,7 @@ export function areAlertsUnknown(race, alertsData, weatherData, loadFinished, no
 /** " (expired Sat 2:00 PM)" for a kept alert whose expiry has passed, else "". */
 export function expiredNote(alert, now = new Date()) {
     if (!alert.expires || alert.expires > now) return '';
-    const at = alert.expires.toLocaleString('en-US', {
-        weekday: 'short', hour: 'numeric', minute: '2-digit', hour12: true, timeZone: EVENT_TIMEZONE
-    });
-    return ` (expired ${at})`;
+    return ` (expired ${formatWhen(alert.expires)})`;
 }
 
 /**
@@ -61,22 +58,64 @@ export function unknownStatus(race, alertsData, strikes, now = new Date()) {
     return { level, items, unmapped };
 }
 
+/** "Sat 1:00 PM" in the event timezone. */
+function formatWhen(date) {
+    return date.toLocaleString('en-US', {
+        weekday: 'short', hour: 'numeric', minute: '2-digit', hour12: true, timeZone: EVENT_TIMEZONE
+    });
+}
+
+/**
+ * When a due event's alerts last loaded, if the latest request for them failed. The kept
+ * list is still shown, but a newer alert would not be in it.
+ * @returns {string|null} null while updates are working, or when alerts never loaded
+ */
+export function alertsFailingSince(race, alertsData, now = new Date()) {
+    const data = alertsData?.[race.id];
+    return data?.updateFailed && isDataDue(race, now) ? formatWhen(data.fetchedAt) : null;
+}
+
+/** One line on the state of an event's alerts, "" when they are loaded and up to date. */
+export function alertsProblem(race, alertsData, weatherData, loadFinished, now = new Date()) {
+    if (areAlertsUnknown(race, alertsData, weatherData, loadFinished, now)) return 'NWS alerts not loaded';
+    const since = alertsFailingSince(race, alertsData, now);
+    return since ? `NWS alert updates failing, last loaded ${since}` : '';
+}
+
 export const AWAITING_TEXT = 'Awaiting league all-clear';
+
+/**
+ * 30 to 60 minutes since the last strike within 10 miles of an event happening today
+ * (getAllClearState). Selected or not: the league still has to confer (Florida policy).
+ */
+export function isAwaitingClear(race, strikes, now = new Date()) {
+    if (getRaceStatus(race, now) !== 'active') return false;
+    const lastStrike = strikes?.[race.id]?.lastDangerStrikeTime ?? null;
+    return getAllClearState(lastStrike, now).kind === 'awaiting';
+}
 
 /**
  * Only the selected event has a lightning feed, so an event happening today that is not
  * selected is not being watched. Decided from the selection, not from the socket.
- * awaiting: 30 to 60 minutes since its last strike within 10 miles (getAllClearState).
- * @returns {{awaiting: boolean}|null} null when the event is selected or not today
  */
-export function unmonitoredStatus(race, selectedId, strikes, now = new Date()) {
-    if (getRaceStatus(race, now) !== 'active' || race.id === selectedId) return null;
-    const lastStrike = strikes?.[race.id]?.lastDangerStrikeTime ?? null;
-    return { awaiting: getAllClearState(lastStrike, now).kind === 'awaiting' };
+export function isUnmonitored(race, selectedId, now = new Date()) {
+    return getRaceStatus(race, now) === 'active' && race.id !== selectedId;
 }
 
-/** Short note for the event list and selector, "" when the event is being watched. */
-export function unmonitoredNote(status) {
-    if (!status) return '';
-    return `lightning not monitored${status.awaiting ? ` · ${AWAITING_TEXT.toLowerCase()}` : ''}`;
+/** Short lightning note for the event list and selector, "" when there is nothing to say. */
+export function lightningNote(race, selectedId, strikes, now = new Date()) {
+    return [
+        isUnmonitored(race, selectedId, now) ? 'lightning not monitored' : '',
+        isAwaitingClear(race, strikes, now) ? AWAITING_TEXT.toLowerCase() : ''
+    ].filter(Boolean).join(' · ');
+}
+
+/**
+ * A live strike that no scored day carries (today has no forecast hours), as issued items to
+ * list beside whatever level is shown. Empty when a day already shows the strike.
+ */
+export function unscoredStrikeItems(race, risk, strikes, now = new Date()) {
+    const live = getRaceStatus(race, now) === 'active' && strikes?.[race.id]?.dangerCount > 0;
+    const shown = risk?.days?.some(d => d.forecastAvailable && d.liveStrike);
+    return live && !shown ? issuedItems({ liveStrike: true }) : [];
 }

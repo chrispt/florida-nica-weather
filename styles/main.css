@@ -278,6 +278,9 @@
 }
 .issued-note .swatch { margin-top: 2px; }
 .race-card__main .issued-note { align-self: flex-start; }
+/* Live lightning feed: a strike with no scored day, or the league decision still pending */
+.banner-live { position: relative; margin-bottom: var(--space-sm); }
+.banner-live__awaiting { display: block; font-weight: 800; text-transform: uppercase; }
 .risk-day--none .risk-day__hazard { font-style: italic; color: var(--color-text-muted); }
 
 .risk-hours-note { font-size: 0.875rem; color: var(--color-text-muted); margin-bottom: var(--space-sm); }
@@ -676,7 +679,7 @@
 /* Stale data is greyed: the weather-derived levels, not the live lightning countdown.
    The risk banner is greyed child by child: a filter on the banner itself would move the
    absolutely positioned level field. */
-.data-stale #risk-banner > .risk-banner > *,
+.data-stale #risk-banner > .risk-banner > *:not(.banner-live),
 .data-stale #risk-banner > :not(.risk-banner),
 .data-stale #attention-strip,
 .data-stale .rdp__weather,
@@ -684,7 +687,7 @@
     opacity: 0.6;
     filter: grayscale(0.7);
 }
-.data-very-stale #risk-banner > .risk-banner > *,
+.data-very-stale #risk-banner > .risk-banner > *:not(.banner-live),
 .data-very-stale #risk-banner > :not(.risk-banner),
 .data-very-stale #attention-strip,
 .data-very-stale .rdp__weather,

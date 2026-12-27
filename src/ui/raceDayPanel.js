@@ -202,12 +202,16 @@ export function buildLightningHtml(strikeData, now = new Date()) {
     }
 }
 
-function buildAlertsHtml(alerts) {
+function buildAlertsHtml(alerts, failingSince) {
     if (alerts == null) {
         return `<div class="rdp-empty">NWS alerts not loaded.</div>`;
     }
+    const failing = failingSince
+        ? `<div class="rdp-feed-warn">${WARN_ICON}<span>NWS alert updates are failing. Alerts last loaded ${failingSince}; newer ones would not show. Check weather.gov.</span></div>`
+        : '';
     if (alerts.length === 0) {
-        return `<div class="rdp-empty">No NWS alerts overlapping event hours.</div>`;
+        const asOf = failingSince ? ` as of ${failingSince}` : '';
+        return `${failing}<div class="rdp-empty">No NWS alerts overlapping event hours${asOf}.</div>`;
     }
     const rows = alerts.map(a => {
         // Mapping and levels: NWS_ALERT_LEVELS (NICA matrix and fact sheets)
@@ -221,7 +225,7 @@ function buildAlertsHtml(alerts) {
             ${until ? `<span class="rdp-alert__until">${until}</span>` : ''}
         </li>`;
     }).join('');
-    return `<ul class="rdp-alert-list">${rows}</ul>`;
+    return `${failing}<ul class="rdp-alert-list">${rows}</ul>`;
 }
 
 function buildHoursHtml(ctx, now) {
@@ -263,7 +267,7 @@ function shellHtml(ctx, now) {
             <div class="rdp__weather">
                 <div class="rdp-section">
                     <div class="rdp-section__title">NWS alerts during event hours</div>
-                    ${buildAlertsHtml(ctx.alerts)}
+                    ${buildAlertsHtml(ctx.alerts, ctx.alertsSince)}
                 </div>
                 <div class="rdp-section">
                     <div class="rdp-section__title">Next event hours</div>
@@ -286,8 +290,9 @@ function updateLightning() {
 }
 
 /**
- * Render the panel. `ctx` is { race, risk, alerts, weatherData, getStrikeData }, where
- * alerts is the list already filtered to event hours, or null when never loaded.
+ * Render the panel. `ctx` is { race, risk, alerts, alertsSince, weatherData, getStrikeData },
+ * where alerts is the list already filtered to event hours, or null when never loaded, and
+ * alertsSince is when they last loaded if updates are now failing.
  * Pass a null ctx (not an event day) to unmount. Safe to call again on every data update.
  */
 export function renderRaceDayPanel(container, ctx) {
