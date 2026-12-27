@@ -64,6 +64,8 @@ const appEl = document.getElementById('app');
 let refreshTimer = null;
 let lastFetchTicker = null;
 let lastStaleBannerHtml = '';
+// Minute of the last strike within 10 miles that The Day was drawn with
+let drawnStrikeMinute = null;
 
 // Last computed climate departure per race. Kept so a failed climate fetch does not change
 // the trail score, and saved in the snapshot.
@@ -187,9 +189,11 @@ async function init() {
             riskData[race.id] = assessRaceRisk(weatherData, race, alerts, climateDeparture, aqiDataForRace, strikeData);
             store.set('riskData', riskData);
             renderRiskBanner(riskContainer, riskData[race.id], race);
-            // The Day draws a detected strike, so redraw it when that starts or ends
-            if (hadLiveStrike !== riskData[race.id].days.some(d => d.liveStrike)) {
-                renderHourlyTimeline(hourlyContainer, weatherData, race, riskData[race.id], alerts);
+            // The Day draws a detected strike at its time, so redraw it when a strike starts,
+            // ends or moves to a later minute
+            const hasLiveStrike = riskData[race.id].days.some(d => d.liveStrike);
+            if (hadLiveStrike !== hasLiveStrike || (hasLiveStrike && drawnStrikeMinute !== strikeMinute(strikeData))) {
+                drawTheDay(race, weatherData, riskData[race.id], alerts);
             }
         }
     });
@@ -415,18 +419,32 @@ function renderActiveRace() {
     destroyHero();
     renderHero(heroContainer, race);
     renderRiskBanner(riskContainer, riskData, race);
-    renderAlertsBanner(alertsContainer, alertsDataForRace);
+    renderAlertsBanner(alertsContainer, alertsDataForRace, race);
     renderDecisionTimeline(timelineContainer, race, riskData, weatherData);
     renderWeatherDetails(weatherContainer, weatherData, race, nowcastData, climateDeparture, aqiDataForRace);
     const eventAlerts = alertsDataForRace
         ? filterAlertsForRaceWindow(alertsDataForRace.alerts, race)
         : [];
-    renderHourlyTimeline(hourlyContainer, weatherData, race, riskData, eventAlerts);
+    drawTheDay(race, weatherData, riskData, eventAlerts);
 
     // Share button in the risk banner header area
     renderShareButton(riskContainer, race, riskData, weatherData, eventAlerts);
 
     renderRaceDay();
+}
+
+function strikeMinute(strikeData) {
+    const time = strikeData?.lastDangerStrike?.time;
+    return time ? Math.floor(time.getTime() / 60000) : null;
+}
+
+/** The Day, with the time of the last strike within 10 miles. */
+function drawTheDay(race, weatherData, riskData, eventAlerts) {
+    const strikeData = getLightningStrikeData(race.id);
+    drawnStrikeMinute = strikeMinute(strikeData);
+    renderHourlyTimeline(hourlyContainer, weatherData, race, riskData, eventAlerts, {
+        lastStrikeTime: strikeData?.lastDangerStrike?.time
+    });
 }
 
 /**
@@ -649,7 +667,10 @@ function showLoading(show) {
 
 function showError(message) {
     if (errorContainer) {
-        errorContainer.innerHTML = `<div class="error-message">Failed to load weather data: ${message}</div>`;
+        const el = document.createElement('div');
+        el.className = 'error-message';
+        el.textContent = `Failed to load weather data: ${message}`;
+        errorContainer.replaceChildren(el);
     }
 }
 

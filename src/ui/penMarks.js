@@ -3,12 +3,17 @@
  *
  * Rule for the whole page: pen strokes mean a forecast or a dashboard estimate, a flat solid
  * block means something issued or detected (an NWS alert during event hours, a detected strike).
+ * A level mark is solid only when such an alert (NWS_ALERT_LEVELS) or strike (ORANGE) is itself
+ * at or above the level shown, on the day that sets that level. A lesser issued item next to a
+ * hatched mark is shown separately with its own solid swatch.
  *
  * Everything is seeded, so the same input always draws the same strokes and nothing flickers
  * on re-render. All strokes use currentColor, so CSS sets the colour.
  */
 
-import { THUNDERSTORM_CODES } from '../config/constants.js';
+import {
+    THUNDERSTORM_CODES, NWS_ALERT_LEVELS, WIND_THRESHOLDS
+} from '../config/constants.js';
 
 const SVG_ATTRS = 'aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"';
 const WIDTHS = [1.1, 1.4, 1.7];
@@ -16,9 +21,58 @@ const WIDTHS = [1.1, 1.4, 1.7];
 // Ink density of a level swatch or field. More ink means more weather.
 export const LEVEL_DENSITY = { GREEN: 0.25, YELLOW: 0.45, ORANGE: 0.7, RED: 0.95 };
 
-/** True when a level comes from something issued or detected, not only from the forecast. */
-export function isIssued(risk) {
-    return !!(risk && (risk.nwsOverride || risk.lightningDetails?.realTimeStrikes > 0));
+const LEVEL_RANK = { GREEN: 0, YELLOW: 1, ORANGE: 2, RED: 3 };
+const STRIKE_TEXT = 'Lightning detected within 10 miles';
+
+const escapeHtml = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+/**
+ * Solid or hatched for one risk.days[] entry, plus the issued items below the day's level.
+ * Alerts with no NICA level are not listed.
+ */
+export function dayIssued(day) {
+    const none = { solid: false, lesser: [] };
+    if (!day || !day.level) return none;
+
+    const issued = [...new Set(day.alertEvents || [])]
+        .filter(event => NWS_ALERT_LEVELS[event])
+        .map(event => ({ kind: 'alert', level: NWS_ALERT_LEVELS[event].level, text: `NWS ${event}` }));
+    // NICA matrix: detected lightning within 10 miles is ORANGE
+    if (day.liveStrike) issued.push({ kind: 'strike', level: 'ORANGE', text: STRIKE_TEXT });
+
+    const rank = LEVEL_RANK[day.level];
+    return {
+        solid: issued.some(i => LEVEL_RANK[i.level] >= rank),
+        lesser: issued.filter(i => LEVEL_RANK[i.level] < rank)
+    };
+}
+
+/** The same for an event's overall level, judged on the day that sets it (risk.worstDate). */
+export function eventIssued(risk) {
+    if (!risk) return { solid: false, lesser: [] };
+    const day = risk.days?.find(d => d.date === risk.worstDate);
+    // An alert on a day with no forecast yet raises the event level above every scored day
+    if (risk.nwsOverride && LEVEL_RANK[risk.level] > (LEVEL_RANK[day?.level] ?? -1)) {
+        return { solid: true, lesser: [] };
+    }
+    return dayIssued(day);
+}
+
+/** Issued items below a hatched level, each with a small solid swatch. Empty when solid. */
+export function renderIssuedNotes({ solid, lesser }) {
+    if (solid) return '';
+    return lesser.map(item => {
+        const text = item.kind === 'strike' ? item.text.charAt(0).toLowerCase() + item.text.slice(1) : item.text;
+        return `<span class="issued-note">${levelSwatch(item.level, { solid: true })}<span>${item.level}: ${escapeHtml(text)}</span></span>`;
+    }).join('');
+}
+
+/**
+ * A day to hand to describeDayHazard. When a detected strike is below the day's level, the
+ * strike is not what drives that level, so the hazard text must name the forecast driver.
+ */
+export function hazardDay(day) {
+    return day?.liveStrike && LEVEL_RANK[day.level] > LEVEL_RANK.ORANGE ? { ...day, liveStrike: false } : day;
 }
 
 // mulberry32
@@ -206,11 +260,21 @@ function rain(rng, groups, precipProb, precipMm, windKmh) {
     }
 }
 
+/** Three gusting lines with a hook, for a windy day. */
+function wind(rng, groups) {
+    for (let i = 0; i < 3; i++) {
+        const y = 42 + i * 11 + between(rng, -1.5, 1.5);
+        const x0 = between(rng, 2, 9), x1 = between(rng, 33, 39);
+        add(groups, 1.4, stroke(rng, x0, y, x1, y));
+        add(groups, 1.4, smooth([[x1, y], [x1 + 5, y - 1], [x1 + 4, y - 5], [x1, y - 4]]));
+    }
+}
+
 /**
  * The sketch of one hour, as SVG inner markup (a <g>) in a 48 x 72 box.
  * A CAPE marker is typed by the caller, the sketch does not add one.
  */
-export function skyHour({ code, precipProb = 0, precipMm = 0, windKmh = 0, seed = 1, w = 48, h = 72 }) {
+export function skyHour({ code, precipProb = 0, precipMm = 0, windKmh = 0, wet = false, windy = false, seed = 1, w = 48, h = 72 }) {
     const rng = prng(hashSeed(`${seed}|${code}|${precipProb}|${precipMm}|${windKmh}`));
     const groups = {};
     let extra = '';
@@ -242,9 +306,16 @@ export function skyHour({ code, precipProb = 0, precipMm = 0, windKmh = 0, seed 
         rain(rng, groups, precipProb, precipMm, windKmh);
     }
 
+    // A daily summary can carry rain or wind that its single weather code does not show
+    if (wet && !(code >= 51)) rain(rng, groups, precipProb, precipMm, windKmh);
+    if (windy) wind(rng, groups);
+
     const scale = w === 48 && h === 72 ? '' : ` transform="scale(${n(w / 48)} ${n(h / 72)})"`;
     return `<g${scale}>${toPaths(groups)}${extra}</g>`;
 }
+
+// Measurable precipitation, 0.01 in. Dashboard choice for drawing only, not a risk threshold.
+const MEASURABLE_PRECIP_MM = 0.254;
 
 /** One hour (or one daily summary) as its own small svg. */
 export function skyGlyph(hourLike, size = 40) {
@@ -252,8 +323,11 @@ export function skyGlyph(hourLike, size = 40) {
     const sketch = skyHour({
         code,
         precipProb: hourLike.precipProbability ?? hourLike.precipProbMax ?? 0,
-        precipMm: hourLike.precipitation ?? 0,
-        windKmh: hourLike.windSpeed ?? 0,
+        precipMm: hourLike.precipitation ?? hourLike.precipSum ?? 0,
+        windKmh: hourLike.windSpeed ?? hourLike.windMax ?? 0,
+        // Daily summaries only (precipSum, windMax). Wind uses the NICA YELLOW wind speed.
+        wet: hourLike.precipSum >= MEASURABLE_PRECIP_MM,
+        windy: hourLike.windMax >= WIND_THRESHOLDS.ADVISORY_KMH,
         seed: hourLike.time ? new Date(hourLike.time).getTime() : hourLike.date || code
     });
     return `<svg class="sky-glyph" width="${size}" height="${Math.round(size * 70 / 48)}" viewBox="0 2 48 70" ${SVG_ATTRS}>${sketch}</svg>`;

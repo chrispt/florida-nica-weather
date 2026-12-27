@@ -26,7 +26,7 @@ export function renderRaceSelector(container, onSelect) {
     container.innerHTML = `
         <div class="race-selector">
             <label class="race-selector__label" for="race-select">Change event</label>
-            <select class="race-selector__select" id="race-select" aria-label="Select race">
+            <select class="race-selector__select" id="race-select">
                 ${upcoming.length > 0 ? `<optgroup label="Upcoming">${upcoming.map(optionHtml).join('')}</optgroup>` : ''}
                 ${past.length > 0 ? `<optgroup label="Completed">${past.map(optionHtml).join('')}</optgroup>` : ''}
             </select>

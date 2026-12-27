@@ -8,7 +8,7 @@ import { renderSeasonTimeline } from './seasonTimeline.js';
 import { renderFloridaMap } from './floridaMap.js';
 import { STORAGE_KEYS } from '../config/constants.js';
 import store from '../state/store.js';
-import { levelSwatch, isIssued } from './penMarks.js';
+import { levelSwatch, eventIssued, renderIssuedNotes } from './penMarks.js';
 
 // Short conference labels: the rows are narrow, so the full
 // "North Conference" wraps awkwardly at mobile widths.
@@ -66,8 +66,9 @@ export function renderAllRaces(container, onRaceClick) {
         const isTentative = hasScore && status === 'upcoming'
             && (confidence.level === 'low' || confidence.level === 'outlook');
 
+        const issued = eventIssued(hasScore ? risk : null);
         const badge = hasScore
-            ? `<span class="race-card__badge race-card__badge--${risk.level}${isTentative ? ' race-card__badge--tentative' : ''}"${isTentative ? ' title="Forecast can still change"' : ''}>${levelSwatch(risk.level, { solid: isIssued(risk), tentative: isTentative, seed: race.id })}${risk.level} ${risk.overall}</span>`
+            ? `<span class="race-card__badge race-card__badge--${risk.level}${isTentative ? ' race-card__badge--tentative' : ''}"${isTentative ? ' title="Forecast can still change"' : ''}>${levelSwatch(risk.level, { solid: issued.solid, tentative: isTentative, seed: race.id })}${risk.level} ${risk.overall}</span>`
             : `<span class="race-card__badge race-card__badge--none"><span class="swatch swatch--none" aria-hidden="true"></span>${risk && status === 'upcoming' ? 'No forecast' : '--'}</span>`;
 
         // Races carry their season race number; adventure days sit outside
@@ -97,6 +98,7 @@ export function renderAllRaces(container, onRaceClick) {
                     <span class="race-card__name">${race.name}</span>
                     <span class="race-card__venue">${race.venue}, ${race.city}</span>
                     <span class="race-card__status">${statusText}</span>
+                    ${renderIssuedNotes(issued)}
                 </span>
                 ${conference}
                 ${badge}

@@ -9,7 +9,7 @@ import { getRaceStatus, formatRaceDates } from '../utils/dateUtils.js';
 import { filterAlertsForRaceWindow } from '../api/nwsAlerts.js';
 import { describeDayHazard } from '../config/riskAssessment.js';
 import store from '../state/store.js';
-import { levelSwatch, isIssued } from './penMarks.js';
+import { levelSwatch, eventIssued, renderIssuedNotes, hazardDay } from './penMarks.js';
 
 const LEVEL_RANK = { RED: 3, ORANGE: 2, YELLOW: 1 };
 const CONFERENCE_SHORT = { all: 'All', north: 'North', south: 'South' };
@@ -34,12 +34,12 @@ export function getAttentionItems(riskData, alertsData, now = new Date()) {
         if ((LEVEL_RANK[level] || 0) === 0 && alerts.length === 0) continue;
 
         const worstDay = hasScore && risk.days ? risk.days.find(d => d.date === risk.worstDate) : null;
-        const driver = worstDay ? describeDayHazard(worstDay) : '';
+        const driver = worstDay ? describeDayHazard(hazardDay(worstDay)) : '';
         items.push({
             race, level, rank: LEVEL_RANK[level] || 0,
             dayLabel: worstDay && race.dates.start !== race.dates.end ? worstDay.label : '',
             driver,
-            issued: hasScore && isIssued(risk),
+            issued: hasScore ? eventIssued(risk) : { solid: false, lesser: [] },
             alertEvent: alerts.length > 0 ? alerts[0].event : null
         });
     }
@@ -64,7 +64,8 @@ export function renderAttentionStrip(container, onSelect) {
                 <span class="attention-item__name">${escapeHtml(race.name)}</span>
                 <span class="race-card__conf race-card__conf--${race.conference}" title="${CONFERENCE_LABELS[race.conference]}">${CONFERENCE_SHORT[race.conference]}</span>
                 <span class="attention-item__date">${formatRaceDates(race)}</span>
-                ${rank ? `<span class="attention-item__level">${levelSwatch(level, { solid: issued, seed: race.id })}${level}</span>` : ''}
+                ${rank ? `<span class="attention-item__level">${levelSwatch(level, { solid: issued.solid, seed: race.id })}${level}</span>` : ''}
+                ${rank ? renderIssuedNotes(issued) : ''}
                 ${detail ? `<span class="attention-item__driver">${escapeHtml(detail)}</span>` : ''}
                 ${alertEvent ? `<span class="attention-item__alert" title="${escapeHtml(alertEvent)}">NWS alert</span>` : ''}
             </button>`;

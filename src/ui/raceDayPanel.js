@@ -24,7 +24,7 @@ import {
 } from '../utils/raceDayLogic.js';
 import { sendLightningNotification } from '../notifications/notificationManager.js';
 import { renderInfoButton, setupInfoButtons } from './infoButton.js';
-import { levelSwatch } from './penMarks.js';
+import { levelSwatch, hazardDay } from './penMarks.js';
 
 const escapeHtml = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -231,7 +231,7 @@ function buildHoursHtml(ctx, now) {
 
     let dayLine = '';
     if (day && day.forecastAvailable) {
-        const hazard = describeDayHazard(day);
+        const hazard = describeDayHazard(hazardDay(day));
         dayLine = `<div class="rdp-dayline">Today (${escapeHtml(day.label)}): <strong class="rdp-lvl rdp-lvl--${day.level}">${levelIcon(day.level)}${day.level}</strong>${hazard ? `, ${escapeHtml(hazard)}` : ''}</div>`;
     }
     if (!ctx.weatherData) {

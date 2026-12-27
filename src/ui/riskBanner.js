@@ -9,7 +9,9 @@ import { getForecastConfidence, formatForecastOpenDate, formatHour12 } from '../
 import { describeDayHazard } from '../config/riskAssessment.js';
 import { convertWindSpeed, formatWindSpeed, formatPrecipitation } from '../utils/formatting.js';
 import { renderInfoButton, setupInfoButtons } from './infoButton.js';
-import { hatch, penOutline, isIssued, LEVEL_DENSITY } from './penMarks.js';
+import {
+    hatch, penOutline, levelSwatch, dayIssued, eventIssued, renderIssuedNotes, hazardDay, LEVEL_DENSITY
+} from './penMarks.js';
 
 export function renderRiskBanner(container, risk, race) {
     if (!risk || risk.overall === undefined) {
@@ -55,7 +57,8 @@ export function renderRiskBanner(container, risk, race) {
         : '';
 
     // Solid when issued or detected, pen hatching when forecast or dashboard scoring only
-    const solid = isIssued(risk);
+    const issued = eventIssued(risk);
+    const { solid } = issued;
     const fieldPen = solid ? '' : hatch({ width: 900, height: 1800, density: LEVEL_DENSITY[level], seed: race?.id || level });
 
     container.innerHTML = `
@@ -70,6 +73,7 @@ export function renderRiskBanner(container, risk, race) {
             <div class="risk-banner__header">
                 <span class="risk-banner__level">${level} <span class="risk-banner__level-sub">weather risk</span></span>
             </div>
+            ${renderIssuedNotes(issued) ? `<div class="issued-notes">${renderIssuedNotes(issued)}</div>` : ''}
             <div class="risk-banner__summary">${summary}</div>
             ${nwsOverrideBadge}
             ${renderDayRows(days)}
@@ -116,8 +120,10 @@ function renderDayRows(days) {
         if (!day.forecastAvailable) {
             return `<div class="risk-day risk-day--none"><span class="risk-day__label">${day.label}:</span> <span class="risk-day__hazard">no forecast yet</span></div>`;
         }
-        const hazard = describeDayHazard(day);
-        return `<div class="risk-day risk-day--${day.level}"><span class="risk-day__label">${day.label}:</span> <span class="risk-day__level">${day.level}</span>${hazard ? `<span class="risk-day__hazard">, ${hazard}</span>` : ''}</div>`;
+        const hazard = describeDayHazard(hazardDay(day));
+        const issued = dayIssued(day);
+        const notes = renderIssuedNotes(issued);
+        return `<div class="risk-day risk-day--${day.level}"><span class="risk-day__label">${day.label}:</span> ${levelSwatch(day.level, { solid: issued.solid, seed: day.date })}<span class="risk-day__level">${day.level}</span>${hazard ? `<span class="risk-day__hazard">, ${hazard}</span>` : ''}${notes ? `<div class="issued-notes">${notes}</div>` : ''}</div>`;
     }).join('');
     return `<div class="risk-days">${rows}</div>`;
 }

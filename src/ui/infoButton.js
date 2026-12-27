@@ -54,21 +54,29 @@ export function setupInfoButtons(container) {
             popover.className = 'info-popover';
             popover.dataset.helpKey = key;
             popover.textContent = text;
+            popover.tabIndex = 0;
 
-            // Append to body to escape stacking contexts
+            // Append to body to escape stacking contexts, then keep it inside the screen
             const rect = btn.getBoundingClientRect();
-            popover.style.top = `${rect.bottom + 4}px`;
-            popover.style.left = `${rect.left}px`;
+            const margin = 8;
+            popover.style.left = '0px';
+            popover.style.top = '0px';
             document.body.appendChild(popover);
 
-            // If popover overflows right edge, align to right of button
-            requestAnimationFrame(() => {
-                const popRect = popover.getBoundingClientRect();
-                if (popRect.right > window.innerWidth - 16) {
-                    popover.style.left = 'auto';
-                    popover.style.right = `${window.innerWidth - rect.right}px`;
-                }
-            });
+            const maxLeft = document.documentElement.clientWidth - popover.offsetWidth - margin;
+            popover.style.left = `${Math.max(margin, Math.min(rect.left, maxLeft))}px`;
+
+            // Open toward the side with room, and never taller than that room
+            const below = window.innerHeight - rect.bottom - 4 - margin;
+            const above = rect.top - 4 - margin;
+            if (popover.offsetHeight > below && above > below) {
+                popover.style.top = 'auto';
+                popover.style.bottom = `${window.innerHeight - rect.top + 4}px`;
+                popover.style.maxHeight = `${above}px`;
+            } else {
+                popover.style.top = `${rect.bottom + 4}px`;
+                popover.style.maxHeight = `${Math.max(below, 0)}px`;
+            }
 
             // Cleanup helper
             const cleanup = () => {
@@ -84,12 +92,16 @@ export function setupInfoButtons(container) {
                 }
             }
 
-            // Dismiss on scroll (anchor position becomes stale)
-            const dismissOnScroll = () => cleanup();
+            // Dismiss when the page scrolls (anchor position becomes stale), but not when the
+            // person scrolls the help text itself
+            const dismissOnScroll = (evt) => {
+                if (popover.contains(evt.target)) return;
+                cleanup();
+            };
 
             requestAnimationFrame(() => {
                 document.addEventListener('click', dismiss);
-                window.addEventListener('scroll', dismissOnScroll, { once: true, capture: true });
+                window.addEventListener('scroll', dismissOnScroll, true);
             });
         });
     });

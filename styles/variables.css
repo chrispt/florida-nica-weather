@@ -50,6 +50,13 @@
     --risk-yellow: #e6b90f;
     --risk-orange: #f07a1a;
     --risk-red: #ef4638;
+    --risk-red-hover: #ff6b5e;
+
+    /* Edge of every solid mark, at least 3:1 against the page ground */
+    --risk-green-edge: #3fae62;
+    --risk-yellow-edge: #e6b90f;
+    --risk-orange-edge: #f07a1a;
+    --risk-red-edge: #ef4638;
 
     --conf-north: #5cc4f0;
     --conf-south: #b79cf5;
@@ -74,6 +81,12 @@
     --risk-yellow: #755a00;
     --risk-orange: #9c3f00;
     --risk-red: #a81d17;
+    --risk-red-hover: #a81d17;
+
+    --risk-green-edge: #1a6b35;
+    --risk-yellow-edge: #755a00;
+    --risk-orange-edge: #9c3f00;
+    --risk-red-edge: #a81d17;
 
     --conf-north: #0b5a80;
     --conf-south: #5b2bbf;
@@ -99,6 +112,12 @@
         --risk-yellow: #755a00;
         --risk-orange: #9c3f00;
         --risk-red: #a81d17;
+        --risk-red-hover: #a81d17;
+
+        --risk-green-edge: #1a6b35;
+        --risk-yellow-edge: #755a00;
+        --risk-orange-edge: #9c3f00;
+        --risk-red-edge: #a81d17;
 
         --conf-north: #0b5a80;
         --conf-south: #5b2bbf;

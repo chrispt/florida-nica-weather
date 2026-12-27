@@ -38,8 +38,8 @@ export function renderThemeToggle(container) {
 
     container.innerHTML = `
         <button class="theme-toggle" id="theme-toggle-btn" type="button"
-                aria-label="Switch to ${isDark ? 'light' : 'dark'} mode"
-                title="Switch to ${isDark ? 'light' : 'dark'} mode">
+                aria-label="Theme: ${active}. Switch to ${isDark ? 'light' : 'dark'}"
+                title="Theme: ${active}. Switch to ${isDark ? 'light' : 'dark'}">
             ${isDark ? sunIcon() : moonIcon()}
             <span>Theme</span>
         </button>`;

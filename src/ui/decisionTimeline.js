@@ -11,7 +11,7 @@ import { daysUntilEventEnd, getRacingDay, easternInstant, EVENT_TIMEZONE } from 
 import { formatTemperature } from '../utils/formatting.js';
 import { getWeatherDescription } from '../config/weatherCodes.js';
 import { renderInfoButton, setupInfoButtons } from './infoButton.js';
-import { skyGlyph, levelSwatch, isIssued } from './penMarks.js';
+import { skyGlyph, levelSwatch, eventIssued, renderIssuedNotes } from './penMarks.js';
 
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -138,12 +138,15 @@ export function renderDecisionTimeline(container, race, riskData, weatherData) {
     const riskBadgeText = hasForecast ? riskLevel : 'NO FORECAST';
     const riskSummary = hasForecast ? riskData.summary : (riskData ? 'No forecast yet' : 'Loading...');
 
+    const issued = eventIssued(hasForecast ? riskData : null);
+
     container.innerHTML = `
         <div class="decision-timeline section">
             <div class="decision-timeline__header">
                 <div class="decision-timeline__title section__title">Suggested check-ins (dashboard schedule, not league policy) ${renderInfoButton('decisionTimeline')}</div>
                 <div class="decision-timeline__status">
-                    <span class="dt-status-badge dt-status-badge--${riskLevel}">${hasForecast ? levelSwatch(riskLevel, { solid: isIssued(riskData), seed: race.id }) : ''}${riskBadgeText}</span>
+                    <span class="dt-status-badge dt-status-badge--${riskLevel}">${hasForecast ? levelSwatch(riskLevel, { solid: issued.solid, seed: race.id }) : ''}${riskBadgeText}</span>
+                    ${renderIssuedNotes(issued)}
                     <span class="decision-timeline__summary">${riskSummary}</span>
                 </div>
             </div>
