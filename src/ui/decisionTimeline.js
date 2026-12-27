@@ -46,6 +46,24 @@ export function getCurrentDecisionWindow(race, now = new Date()) {
     return -1;                             // Before any milestone
 }
 
+/**
+ * The next suggested check-in still ahead, e.g. { label: '72hr Check-in', time: 'Thu, Jan 14, 8:00 AM' }.
+ * Race start is not a check-in. Null once every check-in is past.
+ */
+export function getNextCheckIn(race, now = new Date()) {
+    const start = getRacingStart(race).getTime();
+    for (const m of MILESTONES) {
+        if (m.hoursBeforeRace === 0) continue;
+        const at = new Date(start - m.hoursBeforeRace * HOUR_MS);
+        if (at <= now) continue;
+        const time = at.toLocaleString('en-US', {
+            weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true, timeZone: EVENT_TIMEZONE
+        });
+        return { label: m.label, time };
+    }
+    return null;
+}
+
 /** Actual clock time of a milestone, e.g. "Thu 8:00 AM" */
 function formatMilestoneTime(race, hoursBeforeRace) {
     const t = new Date(getRacingStart(race).getTime() - hoursBeforeRace * HOUR_MS);

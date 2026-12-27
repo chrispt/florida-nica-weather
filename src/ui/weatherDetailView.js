@@ -293,7 +293,7 @@ function getUvLabel(uv) {
 
 // Data helpers
 
-function findCurrentHour(hourly, now) {
+export function findCurrentHour(hourly, now) {
     const nowTs = now.getTime();
     let closest = hourly[0];
     let closestDiff = Math.abs(hourly[0].time.getTime() - nowTs);

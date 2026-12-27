@@ -290,8 +290,10 @@ function renderBar({ runs, level, label, penSeed = null, solid = false, live = f
     const last = runs[runs.length - 1].to;
     // Late bars anchor their label to the right end so it does not run off the strip
     const alignEnd = first >= 13;
-    const boxFrom = alignEnd ? Math.max(0, Math.min(first, 13, last - 3)) : first;
-    const boxTo = alignEnd ? last : Math.min(23, Math.max(last, first + 3));
+    // The label box reaches 4 hours past the bar, so a sticky label still has room when only
+    // the last hour or two of its bar is in view (an alert that starts before the event hours)
+    const boxFrom = alignEnd ? Math.max(0, Math.min(first - 4, 13)) : first;
+    const boxTo = alignEnd ? last : Math.min(23, last + 4);
 
     const bars = runs.map(({ from, to }, i) => `
             <div class="day__bar ${solid ? 'day__bar--solid' : 'day__bar--pen'} day__bar--${level || 'none'}" style="grid-column: ${from + 1} / ${to + 2}">
@@ -299,7 +301,7 @@ function renderBar({ runs, level, label, penSeed = null, solid = false, live = f
             </div>`).join('');
 
     return `
-        <div class="day__row day__row--lane${runs.length > 1 ? ' day__row--runs' : ''}${live ? ' day__row--live' : ''}">
+        <div class="day__row day__row--lane${runs.length > 1 || solid ? ' day__row--runs' : ''}${live ? ' day__row--live' : ''}">
             ${bars}
             <div class="day__bar-text${alignEnd ? ' day__bar-text--end' : ''}" style="grid-column: ${boxFrom + 1} / ${boxTo + 2}">
                 <span class="day__bar-label">${escapeHtml(label)}</span>

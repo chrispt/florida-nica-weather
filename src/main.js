@@ -12,7 +12,7 @@ import { assessRaceRisk } from './config/riskAssessment.js';
 import { findNextRace, isRaceDay, isRaceDayForRace, getRemainingRaces, isEventActiveOrWithin } from './utils/dateUtils.js';
 import { formatRelativeTime } from './utils/formatting.js';
 import { renderHero, destroyHero } from './ui/heroView.js';
-import { renderRiskBanner } from './ui/riskBanner.js';
+import { renderRiskBanner, isAwaitingForecast } from './ui/riskBanner.js';
 import { renderWeatherDetails } from './ui/weatherDetailView.js';
 import { renderHourlyTimeline } from './ui/hourlyTimeline.js';
 import { renderAllRaces } from './ui/allRacesView.js';
@@ -188,12 +188,20 @@ async function init() {
             const climateDeparture = riskData[race.id]?.trailDamageDetails?.climateDeparture || null;
             const aqiDataForRace = store.get('aqiData')[race.id] || null;
             const hadLiveStrike = !!riskData[race.id]?.days?.some(d => d.liveStrike);
+            const previousLevel = riskData[race.id]?.level;
             riskData[race.id] = assessRaceRisk(weatherData, race, alerts, climateDeparture, aqiDataForRace, strikeData);
             store.set('riskData', riskData);
             drawRiskBanner(race, riskData[race.id], weatherData, alerts);
             // The Day draws a detected strike at its time, so redraw it when a strike starts,
             // ends or moves to a later minute
             const hasLiveStrike = riskData[race.id].days.some(d => d.liveStrike);
+            // The needs-attention strip, check-ins and event list read the same risk data: a
+            // detected strike must show there too, not only in the banner
+            if (hadLiveStrike !== hasLiveStrike || previousLevel !== riskData[race.id].level) {
+                renderAttentionStrip(attentionContainer, handleRaceClick);
+                renderDecisionTimeline(timelineContainer, race, riskData[race.id], weatherData);
+                renderAllRaces(allRacesContainer, handleRaceClick);
+            }
             if (hadLiveStrike !== hasLiveStrike || (hasLiveStrike && drawnStrikeMinute !== strikeMinute(strikeData))) {
                 drawTheDay(race, weatherData, riskData[race.id], alerts);
             }
@@ -449,8 +457,26 @@ function renderActiveRace() {
 
 /** The risk banner and its share button, which the banner render would otherwise remove. */
 function drawRiskBanner(race, riskData, weatherData, eventAlerts, noData = false) {
-    renderRiskBanner(riskContainer, riskData, race, { noData });
+    renderRiskBanner(riskContainer, riskData, race, { noData, weatherData });
     renderShareButton(riskContainer, race, riskData, weatherData, eventAlerts);
+    applyAwaitingLayout(isAwaitingForecast(riskData));
+}
+
+/**
+ * With no forecast to show, the check-ins and weather details move up above the lightning
+ * monitor and The Day. Moves the nodes themselves so keyboard order matches what is seen.
+ * Safe to call on every render: a node already in place is not touched.
+ */
+function applyAwaitingLayout(awaiting) {
+    appEl.classList.toggle('app--awaiting', awaiting);
+    const order = awaiting
+        ? [timelineContainer, weatherContainer, lightningMonitorContainer, hourlyContainer]
+        : [lightningMonitorContainer, hourlyContainer, timelineContainer, weatherContainer];
+    let previous = alertsContainer;
+    for (const node of order) {
+        if (previous.nextElementSibling !== node) previous.after(node);
+        previous = node;
+    }
 }
 
 function strikeMinute(strikeData) {

@@ -202,7 +202,6 @@
     color: var(--lvl);
 }
 .level-field--solid { background: var(--lvl-fill); border: 2px solid var(--lvl-edge); }
-.level-field--none { margin-left: 0; margin-right: 0; }
 .risk-banner__score-group {
     position: relative;
     display: inline-flex;
@@ -231,7 +230,6 @@
     text-transform: uppercase;
     color: var(--lvl, var(--color-text));
 }
-.risk-banner__word { display: block; }
 .risk-banner__level-sub {
     display: block;
     margin-top: var(--space-xs);
@@ -403,9 +401,48 @@
         align-items: center;
         justify-content: center;
     }
-    .level-field--none { right: 0; width: 36%; }
     .risk-banner__level { font-size: clamp(3.6rem, 12vw, 10rem); }
     .risk-banner__score { font-size: 5rem; }
+}
+
+/* ==================== NO FORECAST YET ==================== */
+/* Loading, no data and awaiting forecast are not results, so they are not set as statements */
+.risk-banner--quiet { margin-top: var(--space-md); }
+.risk-banner--quiet .risk-banner__level { font-size: 1.25rem; font-stretch: 80%; line-height: 1.2; }
+.risk-banner--quiet .risk-banner__summary { margin: var(--space-xs) 0; font-size: 1rem; max-width: 70ch; }
+.awaiting-now { margin-top: var(--space-sm); border-top: 1px solid var(--color-border); overflow-wrap: anywhere; }
+.awaiting-now p { padding: var(--space-xs) 0; border-bottom: 1px solid var(--color-border); font-weight: 700; line-height: 1.35; }
+
+/* Awaiting forecast: a normal heading, so the check-ins and conditions reach the first screen */
+.app--awaiting .above-fold { padding: var(--space-xs) 0 var(--space-sm); }
+.app--awaiting .race-selector { margin-bottom: var(--space-sm); }
+.app--awaiting .hero__label { margin-bottom: var(--space-xs); }
+.app--awaiting .hero__race-name {
+    max-width: none;
+    margin-bottom: var(--space-xs);
+    font-stretch: 80%;
+    font-size: 1.5rem;
+    line-height: 1.1;
+}
+.app--awaiting .hero__countdown { font-size: 1.25rem; font-weight: 800; }
+.app--awaiting .tools { margin-bottom: var(--space-md); }
+.app--awaiting :is(#decision-timeline, #weather-details, #hourly-timeline) .section {
+    margin-top: 0;
+    margin-bottom: var(--space-lg);
+}
+.app--awaiting .decision-timeline__header { margin-bottom: var(--space-md); }
+.app--awaiting .dt-milestone { padding-top: var(--space-md); }
+.app--awaiting .day__frame { padding: var(--space-sm) var(--space-md); }
+.app--awaiting .day__message { margin-bottom: var(--space-sm); font-size: 0.95rem; }
+
+@media (min-width: 900px) {
+    /* No level field to leave room for */
+    .app--awaiting :is(#race-selector, #hero, #risk-banner) { max-width: none; }
+    .app--awaiting .hero__race-name { font-size: 2rem; }
+}
+
+@media (max-width: 768px) {
+    .app--awaiting .dt-milestone { padding-top: 0; }
 }
 
 /* ==================== TOOLS ROW ==================== */

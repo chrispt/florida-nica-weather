@@ -5,19 +5,35 @@
  */
 
 import { RISK_THRESHOLDS, TRAIL_THRESHOLDS } from '../config/constants.js';
-import { getForecastConfidence, formatForecastOpenDate, formatHour12 } from '../utils/dateUtils.js';
+import {
+    getForecastConfidence, getForecastOpenDate, formatForecastOpenDate, formatHour12, getRaceStatus
+} from '../utils/dateUtils.js';
 import { describeDayHazard } from '../config/riskAssessment.js';
-import { convertWindSpeed, formatWindSpeed, formatPrecipitation } from '../utils/formatting.js';
+import {
+    convertWindSpeed, formatWindSpeed, formatPrecipitation, formatTemperature, getWindDirectionLabel
+} from '../utils/formatting.js';
+import { getWeatherDescription } from '../config/weatherCodes.js';
+import { getNextCheckIn } from './decisionTimeline.js';
+import { findCurrentHour } from './weatherDetailView.js';
 import { renderInfoButton, setupInfoButtons } from './infoButton.js';
 import {
-    hatch, penOutline, levelSwatch, dayIssued, eventIssued, renderIssuedNotes, hazardDay, LEVEL_DENSITY
+    hatch, levelSwatch, dayIssued, eventIssued, renderIssuedNotes, hazardDay, LEVEL_DENSITY
 } from './penMarks.js';
 
-export function renderRiskBanner(container, risk, race, { noData = false } = {}) {
+const escapeHtml = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+/**
+ * No hourly forecast for the event, and no level from an NWS alert either. A detected strike
+ * only counts on a day that has a forecast, so it cannot set a level here.
+ */
+export function isAwaitingForecast(risk) {
+    return !!risk && risk.forecastAvailable === false && !risk.nwsOverride;
+}
+
+export function renderRiskBanner(container, risk, race, { noData = false, weatherData = null } = {}) {
     if (!risk || risk.overall === undefined) {
         container.innerHTML = `
-            <div class="risk-banner risk-banner--PENDING">
-                <div class="level-field level-field--none">${penOutline({ width: 500, height: 300, seed: 'loading' })}</div>
+            <div class="risk-banner risk-banner--PENDING risk-banner--quiet">
                 <div class="risk-banner__header">
                     <span class="risk-banner__level">${noData ? 'No weather data' : 'Loading...'}</span>
                 </div>
@@ -28,19 +44,36 @@ export function renderRiskBanner(container, risk, race, { noData = false } = {})
 
     // Beyond the forecast window every score is 0 because there is nothing to score.
     // Say so plainly instead of showing a green all-clear.
-    if (risk.forecastAvailable === false && race) {
+    if (isAwaitingForecast(risk) && race) {
+        const past = getRaceStatus(race) === 'past';
+        const text = past
+            ? 'This event has passed. There is no hourly data to score.'
+            : `No risk score yet. ${forecastArrival(race)}`;
         container.innerHTML = `
-            <div class="risk-banner risk-banner--PENDING" role="region" aria-label="Race risk assessment">
-                <div class="level-field level-field--none">
-                    ${penOutline({ width: 500, height: 300, seed: race.id })}
-                    <span class="risk-banner__score-group">
-                        <span class="risk-banner__score">--</span>
-                    </span>
-                </div>
+            <div class="risk-banner risk-banner--PENDING risk-banner--quiet" role="region" aria-label="Race risk assessment">
                 <div class="risk-banner__header">
-                    <span class="risk-banner__level"><span class="risk-banner__word">Awaiting</span> <span class="risk-banner__word">forecast</span></span>
+                    <span class="risk-banner__level">${past ? 'No forecast' : 'Awaiting forecast'}</span>
                 </div>
-                <div class="risk-banner__summary">No risk score yet. Hourly forecasts reach this race weekend on ${formatForecastOpenDate(race)}, and a score will appear then.</div>
+                <div class="risk-banner__summary">${text}</div>
+                ${past ? '' : renderAwaitingNow(race, weatherData)}
+            </div>`;
+        return;
+    }
+
+    // An NWS alert during event hours sets a level before any hourly forecast exists. The
+    // level is issued, so it is drawn solid, with no score and no factor details.
+    if (risk.forecastAvailable === false) {
+        container.innerHTML = `
+            <div class="risk-banner risk-banner--${risk.level}" role="region" aria-label="Race risk assessment">
+                <div class="level-field ${eventIssued(risk).solid ? 'level-field--solid' : 'level-field--pen'}"></div>
+                <div class="risk-banner__header">
+                    <span class="risk-banner__level">${risk.level} <span class="risk-banner__level-sub">weather risk</span></span>
+                </div>
+                <div class="nws-override-badge">NWS alert: ${escapeHtml(risk.nwsOverrideEvent)}</div>
+                <div class="risk-banner__summary">${escapeHtml(risk.summary)}</div>
+                <div class="risk-hours-note">No forecast score yet.${race ? ` ${forecastArrival(race)}` : ''}</div>
+                ${renderDayRows(risk.days)}
+                ${renderHoursNote(race)}
             </div>`;
         return;
     }
@@ -109,6 +142,38 @@ export function renderRiskBanner(container, risk, race, { noData = false } = {})
         hintText.textContent = isExpanded ? 'Tap to collapse' : 'Tap for risk details';
         expandBtn.setAttribute('aria-expanded', isExpanded);
     });
+}
+
+/** When the hourly forecast reaches the event, or that it should have and has not. */
+function forecastArrival(race) {
+    return getForecastOpenDate(race) > new Date()
+        ? `Hourly forecast arrives ${formatForecastOpenDate(race)}. A risk score will appear then.`
+        : 'Hourly data for this event is not available yet. A risk score will appear when it is.';
+}
+
+/**
+ * Two plain lines for the first screen while there is no forecast: the next suggested
+ * check-in and the current hour at the venue. Either is left out when there is nothing to say.
+ */
+function renderAwaitingNow(race, weatherData) {
+    const lines = [];
+
+    const next = getNextCheckIn(race);
+    if (next) lines.push(`Next check-in: ${next.label}, ${next.time} (suggested schedule, not league policy)`);
+
+    const now = new Date();
+    const hour = weatherData?.hourly?.length ? findCurrentHour(weatherData.hourly, now) : null;
+    // Same 2-hour limit the Current Conditions widget uses to call an hour "Now"
+    if (hour && Math.abs(hour.time - now) < 2 * 60 * 60 * 1000) {
+        const venue = race.venue.split(/ \/ | \(/)[0];
+        const wind = hour.windSpeed == null ? ''
+            : `, wind ${formatWindSpeed(hour.windSpeed)}${hour.windDirection == null ? '' : ` ${getWindDirectionLabel(hour.windDirection)}`}`;
+        const asOf = hour.time.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
+        lines.push(`Now at ${venue}: ${formatTemperature(hour.temperature)}, ${getWeatherDescription(hour.weatherCode)}${wind} (as of ${asOf})`);
+    }
+
+    if (lines.length === 0) return '';
+    return `<div class="awaiting-now">${lines.map(t => `<p>${escapeHtml(t)}</p>`).join('')}</div>`;
 }
 
 /**
