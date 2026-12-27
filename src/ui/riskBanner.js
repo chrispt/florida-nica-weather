@@ -13,15 +13,15 @@ import {
     hatch, penOutline, levelSwatch, dayIssued, eventIssued, renderIssuedNotes, hazardDay, LEVEL_DENSITY
 } from './penMarks.js';
 
-export function renderRiskBanner(container, risk, race) {
+export function renderRiskBanner(container, risk, race, { noData = false } = {}) {
     if (!risk || risk.overall === undefined) {
         container.innerHTML = `
             <div class="risk-banner risk-banner--PENDING">
                 <div class="level-field level-field--none">${penOutline({ width: 500, height: 300, seed: 'loading' })}</div>
                 <div class="risk-banner__header">
-                    <span class="risk-banner__level">Loading...</span>
+                    <span class="risk-banner__level">${noData ? 'No weather data' : 'Loading...'}</span>
                 </div>
-                <div class="risk-banner__summary">Fetching weather data...</div>
+                <div class="risk-banner__summary">${noData ? 'Could not load the forecast. Use another weather source and refresh.' : 'Fetching weather data...'}</div>
             </div>`;
         return;
     }

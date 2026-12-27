@@ -53,7 +53,12 @@ export function renderAttentionStrip(container, onSelect) {
     const items = getAttentionItems(store.get('riskData') || {}, store.get('alertsData') || {});
 
     if (items.length === 0) {
-        container.innerHTML = `<div class="attention-strip attention-strip--quiet">No upcoming events need attention.</div>`;
+        // With no weather at all, an empty list means unknown, not quiet
+        const hasWeather = Object.keys(store.get('weatherData') || {}).length > 0;
+        const message = hasWeather ? 'No upcoming events need attention.'
+            : store.get('error') ? 'Weather data could not be loaded. Event status unknown.'
+            : 'Loading event status';
+        container.innerHTML = `<div class="attention-strip attention-strip--quiet">${message}</div>`;
         return;
     }
 

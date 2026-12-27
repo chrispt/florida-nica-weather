@@ -90,8 +90,9 @@ function getMilestoneSnapshot(weatherData, race, hoursBeforeRace) {
  * @param {object} race
  * @param {object} riskData
  * @param {object} weatherData
+ * @param {{noData?: boolean}} [options] - the load finished without weather for this event
  */
-export function renderDecisionTimeline(container, race, riskData, weatherData) {
+export function renderDecisionTimeline(container, race, riskData, weatherData, { noData = false } = {}) {
     if (!container) return;
 
     const currentWindow = getCurrentDecisionWindow(race);
@@ -116,7 +117,7 @@ export function renderDecisionTimeline(container, race, riskData, weatherData) {
                     <span>${Math.round(snapshot.precipProbability || 0)}% precip</span>
                 </div>`;
         } else {
-            snapshotHtml = `<div class="dt-milestone__snapshot dt-milestone__snapshot--pending">Forecast pending</div>`;
+            snapshotHtml = `<div class="dt-milestone__snapshot dt-milestone__snapshot--pending">${noData ? 'No weather data' : 'Forecast pending'}</div>`;
         }
 
         return `
@@ -135,8 +136,10 @@ export function renderDecisionTimeline(container, race, riskData, weatherData) {
     // is "nothing to score", not "conditions look good".
     const hasForecast = !!riskData && riskData.forecastAvailable !== false;
     const riskLevel = hasForecast ? riskData.level : 'NONE';
-    const riskBadgeText = hasForecast ? riskLevel : 'NO FORECAST';
-    const riskSummary = hasForecast ? riskData.summary : (riskData ? 'No forecast yet' : 'Loading...');
+    const riskBadgeText = hasForecast ? riskLevel : noData ? 'NO DATA' : 'NO FORECAST';
+    const riskSummary = hasForecast ? riskData.summary
+        : riskData ? 'No forecast yet'
+        : noData ? 'No weather data' : 'Loading...';
 
     const issued = eventIssued(hasForecast ? riskData : null);
 

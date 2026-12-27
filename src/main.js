@@ -66,6 +66,8 @@ let lastFetchTicker = null;
 let lastStaleBannerHtml = '';
 // Minute of the last strike within 10 miles that The Day was drawn with
 let drawnStrikeMinute = null;
+// True once a fetch has finished, so missing weather means a failed load, not a pending one
+let loadFinished = false;
 
 // Last computed climate departure per race. Kept so a failed climate fetch does not change
 // the trail score, and saved in the snapshot.
@@ -188,7 +190,7 @@ async function init() {
             const hadLiveStrike = !!riskData[race.id]?.days?.some(d => d.liveStrike);
             riskData[race.id] = assessRaceRisk(weatherData, race, alerts, climateDeparture, aqiDataForRace, strikeData);
             store.set('riskData', riskData);
-            renderRiskBanner(riskContainer, riskData[race.id], race);
+            drawRiskBanner(race, riskData[race.id], weatherData, alerts);
             // The Day draws a detected strike at its time, so redraw it when a strike starts,
             // ends or moves to a later minute
             const hasLiveStrike = riskData[race.id].days.some(d => d.liveStrike);
@@ -351,8 +353,13 @@ async function fetchAllWeatherData() {
             lastFetchTime: anyWeatherSuccess ? new Date() : store.get('lastFetchTime'),
             isLoading: false
         });
+        loadFinished = true;
         if (anyWeatherSuccess) saveSnapshot();
-        else if (Object.keys(weatherData).length === 0) showError('Could not reach the weather service. Check your connection or refresh.');
+        else if (Object.keys(weatherData).length === 0) {
+            const message = 'Could not reach the weather service. Check your connection or refresh.';
+            store.set('error', message);
+            showError(message);
+        }
         updateLastFetchDisplay();
         renderActiveRace();
         renderAllRaces(allRacesContainer, handleRaceClick);
@@ -366,6 +373,12 @@ async function fetchAllWeatherData() {
         store.update({ error: err.message, isLoading: false });
         showError(err.message);
         updateLastFetchDisplay();
+        loadFinished = true;
+        // With nothing loaded, replace the loading placeholders
+        if (Object.keys(store.get('weatherData')).length === 0) {
+            renderActiveRace();
+            renderAttentionStrip(attentionContainer, handleRaceClick);
+        }
     }
 
     showLoading(false);
@@ -413,24 +426,31 @@ function renderActiveRace() {
         climateDeparture = riskData.trailDamageDetails.climateDeparture;
     }
 
+    const noData = loadFinished && !store.get('isLoading') && !weatherData;
+
     // Update URL hash
     updateURLHash(race.id);
 
     destroyHero();
     renderHero(heroContainer, race);
-    renderRiskBanner(riskContainer, riskData, race);
     renderAlertsBanner(alertsContainer, alertsDataForRace, race);
-    renderDecisionTimeline(timelineContainer, race, riskData, weatherData);
-    renderWeatherDetails(weatherContainer, weatherData, race, nowcastData, climateDeparture, aqiDataForRace);
+    renderDecisionTimeline(timelineContainer, race, riskData, weatherData, { noData });
+    // The detail widgets draw loading skeletons without data, so clear them after a failed load
+    if (noData) weatherContainer.innerHTML = '';
+    else renderWeatherDetails(weatherContainer, weatherData, race, nowcastData, climateDeparture, aqiDataForRace);
     const eventAlerts = alertsDataForRace
         ? filterAlertsForRaceWindow(alertsDataForRace.alerts, race)
         : [];
-    drawTheDay(race, weatherData, riskData, eventAlerts);
-
-    // Share button in the risk banner header area
-    renderShareButton(riskContainer, race, riskData, weatherData, eventAlerts);
+    drawTheDay(race, weatherData, riskData, eventAlerts, noData);
+    drawRiskBanner(race, riskData, weatherData, eventAlerts, noData);
 
     renderRaceDay();
+}
+
+/** The risk banner and its share button, which the banner render would otherwise remove. */
+function drawRiskBanner(race, riskData, weatherData, eventAlerts, noData = false) {
+    renderRiskBanner(riskContainer, riskData, race, { noData });
+    renderShareButton(riskContainer, race, riskData, weatherData, eventAlerts);
 }
 
 function strikeMinute(strikeData) {
@@ -439,11 +459,12 @@ function strikeMinute(strikeData) {
 }
 
 /** The Day, with the time of the last strike within 10 miles. */
-function drawTheDay(race, weatherData, riskData, eventAlerts) {
+function drawTheDay(race, weatherData, riskData, eventAlerts, noData = false) {
     const strikeData = getLightningStrikeData(race.id);
     drawnStrikeMinute = strikeMinute(strikeData);
     renderHourlyTimeline(hourlyContainer, weatherData, race, riskData, eventAlerts, {
-        lastStrikeTime: strikeData?.lastDangerStrike?.time
+        lastStrikeTime: strikeData?.lastDangerStrike?.time,
+        noData
     });
 }
 

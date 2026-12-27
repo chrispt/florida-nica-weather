@@ -28,10 +28,17 @@ const escapeHtml = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<'
 // An automatic default is never saved, so it can move when the data changes.
 let selected = { raceId: null, day: null };
 
-/** @param {{lastStrikeTime?: Date}} [options] - last strike within 10 miles of the venue */
+/**
+ * @param {{lastStrikeTime?: Date, noData?: boolean}} [options] - last strike within 10 miles
+ *   of the venue; noData when the load finished without weather for this event
+ */
 export function renderHourlyTimeline(container, weatherData, race, riskData, eventAlerts = [], options = {}) {
     if (!weatherData || !weatherData.hourly) {
-        container.innerHTML = '';
+        if (options.noData) {
+            renderEmptyDay(container, race, 'No weather data. Could not load the forecast. Use another weather source and refresh.');
+        } else {
+            container.innerHTML = '';
+        }
         return;
     }
 
@@ -133,13 +140,13 @@ export function renderHourlyTimeline(container, weatherData, race, riskData, eve
 }
 
 /** No hourly data for the weekend: the frame of the racing day, clearly marked as unknown. */
-function renderEmptyDay(container, race) {
+function renderEmptyDay(container, race, failureMessage = null) {
     const day = getRacingDay(race);
     const { start, end } = race.raceHours;
     const notOpenYet = getRaceStatus(race) !== 'past' && getForecastOpenDate(race) > new Date();
-    const message = notOpenYet
+    const message = failureMessage || (notOpenYet
         ? `No hourly forecast yet. Forecasts reach this weekend on ${formatForecastOpenDate(race)}.`
-        : 'Hourly data not yet available for race weekend (forecast only extends ~16 days)';
+        : 'Hourly data not yet available for race weekend (forecast only extends ~16 days)');
     const hours = [];
     for (let h = start; h <= end; h++) hours.push(h);
 

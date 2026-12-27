@@ -23,9 +23,11 @@ export function renderUnitToggle(container) {
     container.querySelectorAll('.unit-toggle__btn').forEach(btn => {
         btn.addEventListener('click', () => {
             const metric = btn.dataset.unit === 'metric';
+            // speedUnit first: keys are set one at a time and the re-render listens on
+            // tempUnit, so wind must already be switched when it fires
             store.update({
-                tempUnit: metric ? 'C' : 'F',
-                speedUnit: metric ? 'kph' : 'mph'
+                speedUnit: metric ? 'kph' : 'mph',
+                tempUnit: metric ? 'C' : 'F'
             });
         });
     });
