@@ -161,7 +161,7 @@ export function renderRiskBanner(container, risk, race,
             <div class="risk-banner__header is-live">
                 <span class="risk-banner__level risk-banner__level--awaiting">${AWAITING_TEXT}</span>
             </div>
-            <div class="risk-banner__forecast-level">Forecast level: ${level}</div>` : `
+            <div class="risk-banner__forecast-level">${nwsOverride ? 'Level' : 'Forecast level'}: ${level}</div>` : `
             <div class="risk-banner__header">
                 <span class="risk-banner__level">${level} <span class="risk-banner__level-sub">weather risk</span></span>
             </div>`}

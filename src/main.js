@@ -561,7 +561,7 @@ function drawRiskBanner(race, riskData, weatherData, eventAlerts, notes) {
         awaiting: isAwaitingClear(race, store.get('lightningStrikes'))
     });
     renderShareButton(riskContainer, race, riskData, weatherData, eventAlerts);
-    applyAwaitingLayout(isAwaitingForecast(riskData));
+    applyAwaitingLayout(isAwaitingForecast(riskData) && !notes.strikeForecast);
 }
 
 /**

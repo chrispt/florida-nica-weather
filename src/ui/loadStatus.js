@@ -90,6 +90,8 @@ export const AWAITING_TEXT = 'Awaiting league all-clear';
  */
 export function isAwaitingClear(race, strikes, now = new Date()) {
     if (getRaceStatus(race, now) !== 'active') return false;
+    // Expired strikes are pruned every 30 seconds; until then the strike still shows as live
+    if (strikes?.[race.id]?.dangerCount > 0) return false;
     const lastStrike = strikes?.[race.id]?.lastDangerStrikeTime ?? null;
     return getAllClearState(lastStrike, now).kind === 'awaiting';
 }
@@ -122,7 +124,8 @@ export function unscoredStrikeItems(race, risk, strikes, now = new Date()) {
 
 /**
  * The level shown beside a live strike that no scored day carries, naming where it comes
- * from: "Forecast for Sunday: GREEN", or the NWS alert when that sets the level. "" when
+ * from: "Forecast for Sunday: GREEN", or "NWS Tornado Warning, Sunday: RED" when an alert
+ * sets the level. "" when
  * there is neither a forecast nor an alert level.
  */
 export function forecastLevelLine(risk) {
@@ -131,6 +134,7 @@ export function forecastLevelLine(risk) {
     if (risk.nwsOverride && day?.level !== risk.level) return `NWS ${risk.nwsOverrideEvent}: ${risk.level}`;
     if (!day) return `Forecast level: ${risk.level}`;
     const weekday = new Date(`${day.date}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' });
+    if (day.nwsOverride) return `NWS ${day.nwsOverrideEvent}, ${weekday}: ${risk.level}`;
     return `Forecast for ${weekday}: ${risk.level}`;
 }
 
@@ -144,5 +148,7 @@ export function strikeHeadline(race, risk, strikes, now = new Date()) {
     const hasLevel = risk.forecastAvailable !== false || risk.nwsOverride;
     if (hasLevel && (risk.level === 'ORANGE' || risk.level === 'RED')) return null;
     const line = forecastLevelLine(risk);
-    return `${line ? `${line}. ` : ''}No forecast hours for today.`;
+    const today = getLocalDateStr(now);
+    const todayScored = risk.days?.some(d => d.date === today && d.forecastAvailable);
+    return [line ? `${line}.` : '', todayScored ? '' : 'No forecast hours for today.'].filter(Boolean).join(' ');
 }
