@@ -33,6 +33,8 @@ No test framework, linter, or formatter is configured.
 - **`src/api/nwsAlerts.js`** — NWS Alerts API integration, filtered to race time windows.
 - **`src/api/openMeteoClimate.js`** — Climate normals for rainfall departure calculation.
 - **`src/ui/`** — Rendering functions. Each exports a `render*` function that targets a DOM container from `index.html`.
+- **`src/ui/penMarks.js`**: Hand-drawn SVG strokes (hatching, sky sketches, level swatches) and the pen/solid rule (`dayIssued`, `eventIssued`, `renderIssuedNotes`, `hazardDay`).
+- **`src/utils/dayLanes.js`**: Pure logic (no DOM) for The Day's hazard lanes and day notes (`buildDayLanes`).
 
 ### API Dependencies
 
@@ -43,9 +45,31 @@ No test framework, linter, or formatter is configured.
 
 `assessRaceRisk` scores every event day separately over that day's `raceHours`. Event overall = worst day (ties go to the later, racing day). The return value keeps its flat shape (per-category max across days, plus `overall`, `level`, `summary`, `*Details`) and adds `days: [{date, label, level, overall, scores, hazardWindows, hazard, driver, ...}]`. Labels: "Sat pre-ride" / "Sun racing" for 2-day events, the weekday for single-day events. `hazardWindows` lists, per hourly category, the first and last hour at or above YELLOW. `describeDayHazard(day)` renders it ("lightning 1 pm to 4 pm"). `getRacingDay(race)` (dates.end) anchors the decision timeline and countdown. "Today" is always the Eastern-time date (`getLocalDateStr`), never `toISOString()`. Event-hours alerts only count if they overlap a day's race hours (`filterAlertsForRaceWindow(alerts, race)`). `hoursConfirmed: false` on a race shows a "tentative" note on the risk banner.
 
+### Pen and solid
+
+Pen strokes mean a forecast or a dashboard estimate. Solid means issued or detected.
+
+- A level mark (banner field and day rows, attention strip, event list, check-ins header) is solid only when a mapped event-hours NWS alert (`NWS_ALERT_LEVELS`) or a detected strike (ORANGE) is itself at or above the level shown, on the day that sets the level (`risk.worstDate`; per-day rows use their own day). One exception: an alert on a day with no forecast yet that raises the event level above every scored day is also solid.
+- A lesser alert or strike next to a hatched mark is listed separately with a small solid swatch ("ORANGE: lightning detected within 10 miles"). Unmapped alerts are not listed there.
+- Event-level marks also list alerts and strikes from the other scored days with their day label ("ORANGE: Sat pre-ride, NWS Severe Thunderstorm Warning"), also beside a solid mark; solid is still judged on the day that sets the level.
+- When a detected strike is below the day's level, hazard text names the forecast driver (`hazardDay`).
+- NWS alert cards and The Day's alert bars take a level colour only inside event hours. Others are neutral and say "outside event hours".
+- Solid marks have a `--lvl-edge` border (at least 3:1 against the page ground in both themes) and system-colour borders in forced-colors mode.
+
+### The Day
+
+`src/ui/hourlyTimeline.js`, one 24 column grid per day.
+
+- **Lanes:** one row per hazard with a forecast window. Lightning, heavy rain, wind and heat draw one bar per run of consecutive event hours at YELLOW or above (each hour scored on its own, dashboard estimate). Air quality has one bar labeled "first X, last Y". The lane level is the higher of the window level and the day's level for that hazard.
+- **Day notes:** a text row for any hazard above GREEN with no lane (trail damage, or a level that no single hour reaches). "No hazard windows forecast for event hours" shows only on a GREEN day with no lanes, notes, alert bars or strike bar. The highest level visible for a scored day equals that day's level.
+- **Labels:** sticky inside the hour scroller, in a grid area at least four hours wide; bars starting at 1 pm or later anchor the label to the right end.
+- **Strike bar:** today only, at the Eastern hour of the last strike within 10 miles, with its time. With a live strike the lightning lane and notes use the forecast-only score, so the strike level stays on the solid bar. `main.js` redraws The Day when a strike starts, ends, or the last strike minute changes.
+- **Tabs:** only a tab the user clicked is remembered. Event days with no hourly data are named above the panes. Missing values show "--", never zero.
+- **Stale data:** lanes, sky and hour cells are greyed; the live strike bar is not.
+
 ### Needs-attention strip
 
-`src/ui/attentionStrip.js` renders into `#attention-strip` at the top of the page: upcoming or active events that are YELLOW or worse, or have an NWS alert during event hours, sorted worst first then by date. Clicking one selects that event. Shows a single quiet line when nothing qualifies.
+`src/ui/attentionStrip.js` renders into `#attention-strip` at the top of the page: upcoming or active events that are YELLOW or worse, or have an NWS alert during event hours, sorted worst first then by date. Clicking one selects that event. Shows a single quiet line when nothing qualifies. When an NWS alert on a day with no forecast sets the level, the row names the alert and no day. After a load has finished, an upcoming or active event inside the forecast window with no weather gets its own "Weather not loaded: status unknown" row, with any event-hours alerts and, on an event day, a detected strike; if nothing loaded at all, the "could not be loaded" line covers events that have neither.
 
 ### Race-day mode and stale data
 

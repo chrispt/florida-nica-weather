@@ -6,6 +6,7 @@
 import { calculateHeatIndex, getHeatIndexCategory } from '../utils/heatIndex.js';
 import { HEAT_INDEX_THRESHOLDS } from '../config/constants.js';
 import { renderInfoButton } from './infoButton.js';
+import { hatch } from './penMarks.js';
 
 /**
  * Render the heat safety widget
@@ -39,17 +40,17 @@ export function renderHeatSafetyWidget(raceHourlyData, race) {
     const orangePos = ((HEAT_INDEX_THRESHOLDS.ORANGE_MAX_F - gaugeMin) / (gaugeMax - gaugeMin)) * 100;
 
     const nicaActionHtml = category.nicaAction
-        ? `<div class="widget__detail" style="font-weight:600; margin-top:var(--space-xs);">NICA: ${category.nicaAction}</div>`
+        ? `<div class="widget__detail widget__detail--action">NICA: ${category.nicaAction}</div>`
         : '';
 
     return `
         <div class="widget widget--collapsible">
-            <div class="widget__title"><button class="widget__title-btn" type="button">Heat Safety (Heat Index) ${renderInfoButton('heatSafety')}<span class="widget__collapse-icon">&#x25BC;</span></button></div>
-            <div class="widget__subtitle">Race day forecast \u2014 ${peakDateStr}</div>
+            <div class="widget__title"><button class="widget__title-btn" type="button">Heat Safety (Heat Index) <span class="widget__collapse-icon">&#x25BC;</span></button>${renderInfoButton('heatSafety')}</div>
+            <div class="widget__subtitle">Race day forecast, ${peakDateStr}</div>
             <div class="widget__body">
                 <div class="wbgt-value" style="color: ${category.color};">
                     <span class="widget__value">${Math.round(peakHI.hiF)}&deg;F</span>
-                    <span class="wbgt-category" style="background: ${category.color}; color: white;">${category.label}</span>
+                    <span class="wbgt-category wbgt-category--${category.level}">${category.label}</span>
                 </div>
                 <div class="widget__detail">Peak at ${peakHourStr}</div>
                 ${nicaActionHtml}
@@ -60,7 +61,7 @@ export function renderHeatSafetyWidget(raceHourlyData, race) {
                         <div class="wbgt-gauge__zone wbgt-gauge__zone--yellow" style="width: ${yellowPos - greenPos}%"></div>
                         <div class="wbgt-gauge__zone wbgt-gauge__zone--orange" style="width: ${orangePos - yellowPos}%"></div>
                         <div class="wbgt-gauge__zone wbgt-gauge__zone--red" style="width: ${100 - orangePos}%"></div>
-                        <div class="wbgt-gauge__marker" style="left: ${gaugePos}%"></div>
+                        <div class="wbgt-gauge__marker" style="left: ${gaugePos}%">${hatch({ width: 14, height: 30, density: 1, seed: 'heat' })}</div>
                     </div>
                     <div class="wbgt-gauge__labels">
                         <span>${gaugeMin}&deg;F</span>

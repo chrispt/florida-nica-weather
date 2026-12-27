@@ -1,5 +1,5 @@
 /**
- * Notification Bell — UI for notification preferences and recent transitions
+ * Notification Bell: UI for notification preferences and recent transitions
  */
 
 import {
@@ -22,7 +22,7 @@ export function addRecentTransition(transition, raceName) {
 }
 
 /**
- * Render the notification bell in the header
+ * Render the notification bell in the tools row
  * @param {HTMLElement} container
  */
 export function renderNotificationBell(container) {
@@ -33,10 +33,11 @@ export function renderNotificationBell(container) {
 
     container.innerHTML = `
         <button class="notif-bell" id="notif-bell-toggle" type="button" aria-label="Notifications${badgeCount > 0 ? ` (${badgeCount} new)` : ''}" aria-expanded="false" aria-controls="notif-dropdown">
-            <svg class="notif-bell__icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+            <svg class="notif-bell__icon" aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
                 <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
                 <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
             </svg>
+            <span>Notifications</span>
             ${badgeCount > 0 ? `<span class="notif-bell__badge">${badgeCount}</span>` : ''}
         </button>
         <div class="notif-dropdown hidden" id="notif-dropdown">

@@ -1,5 +1,5 @@
 /**
- * Race Selector — compact dropdown in the header for quick race switching
+ * Race Selector: compact dropdown above the event name for quick race switching
  */
 
 import { RACES } from '../config/raceSchedule.js';
@@ -15,7 +15,7 @@ export function renderRaceSelector(container, onSelect) {
 
     const optionHtml = (race) => {
         const risk = riskData[race.id];
-        const badge = risk && risk.forecastAvailable !== false ? `[${risk.level}]` : '';
+        const badge = risk && (risk.forecastAvailable !== false || risk.nwsOverride) ? `[${risk.level}]` : '';
         const selected = race.id === activeId ? 'selected' : '';
         // Races are numbered within the season; adventure days sit outside
         // that count and are prefixed so they read differently in the list.
@@ -25,7 +25,8 @@ export function renderRaceSelector(container, onSelect) {
 
     container.innerHTML = `
         <div class="race-selector">
-            <select class="race-selector__select" id="race-select" aria-label="Select race">
+            <label class="race-selector__label" for="race-select">Change event</label>
+            <select class="race-selector__select" id="race-select">
                 ${upcoming.length > 0 ? `<optgroup label="Upcoming">${upcoming.map(optionHtml).join('')}</optgroup>` : ''}
                 ${past.length > 0 ? `<optgroup label="Completed">${past.map(optionHtml).join('')}</optgroup>` : ''}
             </select>

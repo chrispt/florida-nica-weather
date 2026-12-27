@@ -13,6 +13,7 @@ export function convertTemperature(celsius, unit = null) {
 }
 
 export function formatTemperature(celsius, unit = null) {
+    if (celsius == null) return '--';
     const targetUnit = unit || store.get('tempUnit') || 'F';
     return `${convertTemperature(celsius, targetUnit)}°${targetUnit}`;
 }
@@ -24,6 +25,7 @@ export function convertWindSpeed(kmh, unit = null) {
 }
 
 export function formatWindSpeed(kmh, unit = null) {
+    if (kmh == null) return '--';
     const targetUnit = unit || store.get('speedUnit') || 'mph';
     return `${convertWindSpeed(kmh, targetUnit)} ${targetUnit}`;
 }

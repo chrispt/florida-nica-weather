@@ -1,13 +1,17 @@
 /**
- * NWS Alerts Banner — renders color-coded alert cards above the risk banner
+ * NWS Alerts Banner: issued alerts, drawn as solid blocks
  */
+
+import { NWS_ALERT_LEVELS } from '../config/constants.js';
+import { filterAlertsForRaceWindow } from '../api/nwsAlerts.js';
 
 /**
  * Render NWS alert cards
  * @param {HTMLElement} container
  * @param {{alerts: Array, fetchedAt: Date}} alertsData
+ * @param {object} [race] - selected event, to tell which alerts overlap its event hours
  */
-export function renderAlertsBanner(container, alertsData) {
+export function renderAlertsBanner(container, alertsData, race = null) {
     if (!container) return;
 
     if (!alertsData || !alertsData.alerts || alertsData.alerts.length === 0) {
@@ -15,21 +19,27 @@ export function renderAlertsBanner(container, alertsData) {
         return;
     }
 
+    const inHours = new Set(race ? filterAlertsForRaceWindow(alertsData.alerts, race) : alertsData.alerts);
+
     const cards = alertsData.alerts.map(alert => {
         const severityClass = getSeverityClass(alert);
-        const isExpanded = false;
+        // Colour follows the NICA level of the alert (NWS_ALERT_LEVELS). Unmapped alerts and
+        // alerts outside event hours stay neutral.
+        const outside = !inHours.has(alert);
+        const level = (!outside && NWS_ALERT_LEVELS[alert.event]?.level) || 'none';
 
         return `
-            <div class="alert-card alert-card--${severityClass}">
+            <div class="alert-card alert-card--${severityClass} alert-card--lvl-${level}">
                 <div class="alert-card__header">
                     <span class="alert-card__event">${escapeHtml(alert.event)}</span>
                     <span class="alert-card__severity">${escapeHtml(alert.severity)}</span>
                 </div>
+                ${outside ? '<div class="alert-card__outside">outside event hours</div>' : ''}
                 <div class="alert-card__headline">${escapeHtml(alert.headline || '')}</div>
                 ${alert.expires ? `<div class="alert-card__expires">Expires: ${formatAlertTime(alert.expires)}</div>` : ''}
                 <div class="alert-card__description hidden">${escapeHtml(alert.description || '').replace(/\n/g, '<br>')}</div>
                 ${alert.instruction ? `<div class="alert-card__instruction hidden">${escapeHtml(alert.instruction).replace(/\n/g, '<br>')}</div>` : ''}
-                <button class="alert-card__toggle">Show details</button>
+                <button type="button" class="alert-card__toggle">Show details</button>
             </div>`;
     }).join('');
 

@@ -5,6 +5,7 @@
 import { AQI_THRESHOLDS, NICA_ACTIONS } from '../config/constants.js';
 import { renderInfoButton } from './infoButton.js';
 import { getWallDateStr } from '../utils/dateUtils.js';
+import { hatch } from './penMarks.js';
 
 /**
  * Render the AQI widget
@@ -42,15 +43,15 @@ export function renderAQIWidget(aqiData, race) {
 
     return `
         <div class="widget widget--collapsible">
-            <div class="widget__title"><button class="widget__title-btn" type="button">Air Quality (AQI) ${renderInfoButton('airQuality')}<span class="widget__collapse-icon">&#x25BC;</span></button></div>
-            <div class="widget__subtitle">Race day forecast \u2014 ${peakDateStr}</div>
+            <div class="widget__title"><button class="widget__title-btn" type="button">Air Quality (AQI) <span class="widget__collapse-icon">&#x25BC;</span></button>${renderInfoButton('airQuality')}</div>
+            <div class="widget__subtitle">Race day forecast, ${peakDateStr}</div>
             <div class="widget__body">
                 <div class="wbgt-value" style="color: ${category.color};">
                     <span class="widget__value">${peak.aqi}</span>
-                    <span class="wbgt-category" style="background: ${category.color}; color: white;">${category.label}</span>
+                    <span class="wbgt-category wbgt-category--${category.level}">${category.label}</span>
                 </div>
                 <div class="widget__detail">Peak at ${peakHourStr}</div>
-                ${category.nicaAction ? `<div class="widget__detail" style="font-weight:600; margin-top:var(--space-xs);">NICA: ${category.nicaAction}</div>` : ''}
+                ${category.nicaAction ? `<div class="widget__detail widget__detail--action">NICA: ${category.nicaAction}</div>` : ''}
 
                 <div class="wbgt-gauge">
                     <div class="wbgt-gauge__track">
@@ -58,7 +59,7 @@ export function renderAQIWidget(aqiData, race) {
                         <div class="wbgt-gauge__zone wbgt-gauge__zone--yellow" style="width: ${yellowPos - greenPos}%"></div>
                         <div class="wbgt-gauge__zone wbgt-gauge__zone--orange" style="width: ${orangePos - yellowPos}%"></div>
                         <div class="wbgt-gauge__zone wbgt-gauge__zone--red" style="width: ${100 - orangePos}%"></div>
-                        <div class="wbgt-gauge__marker" style="left: ${gaugePos}%"></div>
+                        <div class="wbgt-gauge__marker" style="left: ${gaugePos}%">${hatch({ width: 14, height: 30, density: 1, seed: 'aqi' })}</div>
                     </div>
                     <div class="wbgt-gauge__labels">
                         <span>0</span>
@@ -78,6 +79,7 @@ function getAQICategory(aqi) {
     if (aqi > AQI_THRESHOLDS.ORANGE_MAX) {
         return {
             label: 'Unhealthy',
+            level: 'red',
             color: 'var(--risk-red)',
             recommendation: 'Air quality is unhealthy. Activity is canceled for both competitive and non-competitive activities.',
             nicaAction: NICA_ACTIONS.aqi.RED
@@ -86,6 +88,7 @@ function getAQICategory(aqi) {
     if (aqi > AQI_THRESHOLDS.YELLOW_MAX) {
         return {
             label: 'Unhealthy for Sensitive',
+            level: 'orange',
             color: 'var(--risk-orange)',
             recommendation: 'Competitive activities are canceled, so a race is effectively canceled. Non-competitive activity duration and intensity reduced. Handbook 5.6: riders may sit out a race with AQI over 100 and keep their call-up position.',
             nicaAction: NICA_ACTIONS.aqi.ORANGE
@@ -94,6 +97,7 @@ function getAQICategory(aqi) {
     if (aqi > AQI_THRESHOLDS.GREEN_MAX) {
         return {
             label: 'Moderate',
+            level: 'yellow',
             color: 'var(--risk-yellow)',
             recommendation: 'Air quality is acceptable. Sensitive individuals may experience minor effects.',
             nicaAction: NICA_ACTIONS.aqi.YELLOW
@@ -101,6 +105,7 @@ function getAQICategory(aqi) {
     }
     return {
         label: 'Good',
+        level: 'green',
         color: 'var(--risk-green)',
         recommendation: 'Air quality is satisfactory. No restrictions needed.',
         nicaAction: ''

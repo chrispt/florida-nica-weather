@@ -9,8 +9,9 @@
 
 import { daysUntilEventEnd, getRacingDay, easternInstant, EVENT_TIMEZONE } from '../utils/dateUtils.js';
 import { formatTemperature } from '../utils/formatting.js';
-import { getWeatherIcon } from '../config/weatherCodes.js';
+import { getWeatherDescription } from '../config/weatherCodes.js';
 import { renderInfoButton, setupInfoButtons } from './infoButton.js';
+import { skyGlyph, levelSwatch, eventIssued, renderIssuedNotes } from './penMarks.js';
 
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -43,6 +44,24 @@ export function getCurrentDecisionWindow(race, now = new Date()) {
     if (hoursUntil <= 48) return 1;       // 48hr Check-in
     if (hoursUntil <= 72) return 0;       // 72hr Check-in
     return -1;                             // Before any milestone
+}
+
+/**
+ * The next suggested check-in still ahead, e.g. { label: '72hr Check-in', time: 'Thu, Jan 14, 8:00 AM' }.
+ * Race start is not a check-in. Null once every check-in is past.
+ */
+export function getNextCheckIn(race, now = new Date()) {
+    const start = getRacingStart(race).getTime();
+    for (const m of MILESTONES) {
+        if (m.hoursBeforeRace === 0) continue;
+        const at = new Date(start - m.hoursBeforeRace * HOUR_MS);
+        if (at <= now) continue;
+        const time = at.toLocaleString('en-US', {
+            weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true, timeZone: EVENT_TIMEZONE
+        });
+        return { label: m.label, time };
+    }
+    return null;
 }
 
 /** Actual clock time of a milestone, e.g. "Thu 8:00 AM" */
@@ -89,8 +108,9 @@ function getMilestoneSnapshot(weatherData, race, hoursBeforeRace) {
  * @param {object} race
  * @param {object} riskData
  * @param {object} weatherData
+ * @param {{noData?: boolean}} [options] - the load finished without weather for this event
  */
-export function renderDecisionTimeline(container, race, riskData, weatherData) {
+export function renderDecisionTimeline(container, race, riskData, weatherData, { noData = false } = {}) {
     if (!container) return;
 
     const currentWindow = getCurrentDecisionWindow(race);
@@ -107,15 +127,15 @@ export function renderDecisionTimeline(container, race, riskData, weatherData) {
 
         let snapshotHtml = '';
         if (snapshot) {
-            const icon = getWeatherIcon(snapshot.weatherCode);
             snapshotHtml = `
                 <div class="dt-milestone__snapshot">
-                    <span class="dt-milestone__snapshot-icon">${icon.icon}</span>
+                    <span class="dt-milestone__snapshot-icon">${skyGlyph(snapshot, 24)}</span>
+                    <span>${getWeatherDescription(snapshot.weatherCode)}</span>
                     <span>${formatTemperature(snapshot.temperature)}</span>
-                    <span>${Math.round(snapshot.precipProbability || 0)}% precip</span>
+                    <span>${snapshot.precipProbability == null ? '--' : `${Math.round(snapshot.precipProbability)}%`} precip</span>
                 </div>`;
         } else {
-            snapshotHtml = `<div class="dt-milestone__snapshot dt-milestone__snapshot--pending">Forecast pending</div>`;
+            snapshotHtml = `<div class="dt-milestone__snapshot dt-milestone__snapshot--pending">${noData ? 'No weather data' : 'Forecast pending'}</div>`;
         }
 
         return `
@@ -133,16 +153,25 @@ export function renderDecisionTimeline(container, race, riskData, weatherData) {
     // No data, or the event is beyond the forecast window: say so. A zero score here
     // is "nothing to score", not "conditions look good".
     const hasForecast = !!riskData && riskData.forecastAvailable !== false;
-    const riskLevel = hasForecast ? riskData.level : 'NONE';
-    const riskBadgeText = hasForecast ? riskLevel : 'NO FORECAST';
-    const riskSummary = hasForecast ? riskData.summary : (riskData ? 'No forecast yet' : 'Loading...');
+    // An NWS alert in event hours sets a level before there is any forecast to score
+    const alertOnly = !hasForecast && !!riskData?.nwsOverride;
+    const hasLevel = hasForecast || alertOnly;
+    const riskLevel = hasLevel ? riskData.level : 'NONE';
+    const riskBadgeText = hasLevel ? riskLevel : noData ? 'NO DATA' : 'NO FORECAST';
+    const riskSummary = hasForecast ? riskData.summary
+        : alertOnly ? 'No forecast score yet'
+        : riskData ? 'No forecast yet'
+        : noData ? 'No weather data' : 'Loading...';
+
+    const issued = eventIssued(hasLevel ? riskData : null);
 
     container.innerHTML = `
-        <div class="decision-timeline">
+        <div class="decision-timeline section">
             <div class="decision-timeline__header">
-                <div class="decision-timeline__title">Suggested check-ins (dashboard schedule, not league policy) ${renderInfoButton('decisionTimeline')}</div>
+                <div class="decision-timeline__title section__title">Suggested check-ins (dashboard schedule, not league policy) ${renderInfoButton('decisionTimeline')}</div>
                 <div class="decision-timeline__status">
-                    <span class="dt-status-badge dt-status-badge--${riskLevel}">${riskBadgeText}</span>
+                    <span class="dt-status-badge dt-status-badge--${riskLevel}">${hasLevel ? levelSwatch(riskLevel, { solid: issued.solid, seed: race.id }) : ''}${riskBadgeText}</span>
+                    ${renderIssuedNotes(issued)}
                     <span class="decision-timeline__summary">${riskSummary}</span>
                 </div>
             </div>

@@ -1,16 +1,17 @@
 /**
- * Weather detail widgets — rain history, soil moisture, wind, temp, race-day summary, heat safety, nowcast
+ * Weather detail widgets: rain history, soil moisture, wind, temp, race-day summary, heat safety, nowcast
  */
 
 import { formatTemperature, formatWindSpeed, getWindDirectionLabel, formatPrecipitation, formatSoilMoisture, formatPercent } from '../utils/formatting.js';
-import { getWeatherDescription, getWeatherIcon } from '../config/weatherCodes.js';
-import { TRAIL_THRESHOLDS, UV_THRESHOLDS, WEATHER_ICONS } from '../config/constants.js';
+import { getWeatherDescription } from '../config/weatherCodes.js';
+import { TRAIL_THRESHOLDS, UV_THRESHOLDS } from '../config/constants.js';
 import { renderHeatSafetyWidget } from './heatSafetyWidget.js';
 import { renderNowcastWidget } from './nowcastWidget.js';
 import { renderAQIWidget } from './aqiWidget.js';
 import { getRaceHourlyWindow } from '../config/riskAssessment.js';
 import { renderInfoButton, setupInfoButtons } from './infoButton.js';
 import { getLocalDateStr, getWallDateStr, getEventDates } from '../utils/dateUtils.js';
+import { hatch, skyGlyph } from './penMarks.js';
 
 function formatWidgetDate(date) {
     return date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
@@ -76,7 +77,7 @@ export function renderWeatherDetails(container, weatherData, race, nowcastData =
     const aqiHtml = aqiData ? renderAQIWidget(aqiData, race) : '';
 
     container.innerHTML = `
-        <div class="widget-grid">
+        <div class="widget-grid section">
             ${nowcastHtml}
             ${renderRaceDaySummaryWidget(raceDayCards, race)}
             ${renderCurrentConditions(currentHour, now)}
@@ -95,14 +96,14 @@ function renderRaceDaySummaryWidget(raceDayCards, race) {
     if (!raceDayCards || raceDayCards.length === 0) return '';
 
     const cards = raceDayCards.map(day => {
-        const icon = WEATHER_ICONS[day.weatherCode] || WEATHER_ICONS[0];
         const dayDate = new Date(day.date + 'T12:00:00');
         const label = dayDate.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
 
         return `
             <div class="race-day-card">
                 <div class="race-day-card__label">${label}</div>
-                <span class="race-day-card__icon">${icon.icon}</span>
+                <span class="race-day-card__icon">${skyGlyph(day, 40)}</span>
+                <div class="race-day-card__sky">${getWeatherDescription(day.weatherCode)}</div>
                 <div class="race-day-card__temps">
                     <span class="race-day-card__high">${formatTemperature(day.tempMax)}</span>
                     <span class="race-day-card__low">${formatTemperature(day.tempMin)}</span>
@@ -110,7 +111,7 @@ function renderRaceDaySummaryWidget(raceDayCards, race) {
                 <div class="race-day-card__detail">Precip: ${Math.round(day.precipProbMax)}%</div>
                 <div class="race-day-card__detail">Rain: ${formatPrecipitation(day.precipSum)}</div>
                 ${day.maxApparentTemp !== null ? `<div class="race-day-card__detail">Feels like: ${formatTemperature(day.maxApparentTemp)}</div>` : ''}
-                ${day.maxUv !== null ? `<div class="race-day-card__detail">UV: ${day.maxUv.toFixed(1)} <span class="uv-badge" style="background:${getUvColor(day.maxUv)}">${getUvLabel(day.maxUv)}</span></div>` : ''}
+                ${day.maxUv !== null ? `<div class="race-day-card__detail">UV: ${day.maxUv.toFixed(1)} <span class="uv-badge">${getUvLabel(day.maxUv)}</span></div>` : ''}
             </div>`;
     }).join('');
 
@@ -120,7 +121,7 @@ function renderRaceDaySummaryWidget(raceDayCards, race) {
 
     return `
         <div class="widget widget--full">
-            <div class="widget__title" style="display:flex;justify-content:space-between;align-items:center;">
+            <div class="widget__title">
                 Race Day Forecast ${renderInfoButton('raceDayForecast')}
                 ${radarBtn}
             </div>
@@ -132,7 +133,6 @@ function renderRaceDaySummaryWidget(raceDayCards, race) {
 
 function renderCurrentConditions(hour, now) {
     if (!hour) return '';
-    const icon = getWeatherIcon(hour.weatherCode);
     const desc = getWeatherDescription(hour.weatherCode);
 
     const feelsLike = hour.apparentTemperature !== null
@@ -140,23 +140,23 @@ function renderCurrentConditions(hour, now) {
         : '';
 
     const uvDisplay = hour.uvIndex !== null
-        ? `<div class="widget__detail">UV Index: ${hour.uvIndex.toFixed(1)} <span class="uv-badge" style="background:${getUvColor(hour.uvIndex)}">${getUvLabel(hour.uvIndex)}</span></div>`
+        ? `<div class="widget__detail">UV Index: ${hour.uvIndex.toFixed(1)} <span class="uv-badge">${getUvLabel(hour.uvIndex)}</span></div>`
         : '';
 
     // Temporal context: "Now" if within ~1 hour, otherwise show date/time
     const diffMs = Math.abs(hour.time - now);
     const isNow = diffMs < 2 * 60 * 60 * 1000; // within 2 hours
     const subtitle = isNow
-        ? `Now \u2014 as of ${formatWidgetTime(hour.time)}`
+        ? `Now, as of ${formatWidgetTime(hour.time)}`
         : `Forecast for ${formatWidgetDate(hour.time)} at ${formatWidgetTime(hour.time)}`;
 
     return `
         <div class="widget widget--collapsible">
-            <div class="widget__title"><button class="widget__title-btn" type="button">Current Conditions ${renderInfoButton('currentConditions')}<span class="widget__collapse-icon">&#x25BC;</span></button></div>
+            <div class="widget__title"><button class="widget__title-btn" type="button">Current Conditions <span class="widget__collapse-icon">&#x25BC;</span></button>${renderInfoButton('currentConditions')}</div>
             <div class="widget__subtitle">${subtitle}</div>
             <div class="widget__body">
-                <div style="display: flex; align-items: center; gap: var(--space-md);">
-                    <span style="font-size: 2.5rem;">${icon.icon}</span>
+                <div class="widget__now">
+                    ${skyGlyph(hour, 56)}
                     <div>
                         <div class="widget__value">${formatTemperature(hour.temperature)}</div>
                         <div class="widget__detail">${desc}</div>
@@ -177,7 +177,7 @@ function renderRainfallWidget(rainHistory, weatherData, race, climateDeparture =
         const cls = d.isForecast
             ? (d.rain > 20 ? 'rain-chart__bar--heavy' : 'rain-chart__bar--forecast')
             : 'rain-chart__bar--past';
-        return `<div class="rain-chart__bar ${cls}" style="height: ${height}%" title="${d.label}: ${formatPrecipitation(d.rain)}"></div>`;
+        return `<div class="rain-chart__bar ${cls}" style="height: ${height}%" title="${d.label}: ${formatPrecipitation(d.rain)}">${d.rain > 0 ? hatch({ width: 200, height: 80, density: d.isForecast ? 0.85 : 0.55, seed: d.label }) : ''}</div>`;
     }).join('');
 
     const totalPast = rainHistory.filter(d => !d.isForecast).reduce((s, d) => s + d.rain, 0);
@@ -194,7 +194,7 @@ function renderRainfallWidget(rainHistory, weatherData, race, climateDeparture =
 
     return `
         <div class="widget widget--collapsible">
-            <div class="widget__title"><button class="widget__title-btn" type="button">7-Day Rainfall ${renderInfoButton('rainfallHistory')}<span class="widget__collapse-icon">&#x25BC;</span></button></div>
+            <div class="widget__title"><button class="widget__title-btn" type="button">7-Day Rainfall <span class="widget__collapse-icon">&#x25BC;</span></button>${renderInfoButton('rainfallHistory')}</div>
             <div class="widget__body">
                 <div class="widget__value">${formatPrecipitation(totalPast)}</div>
                 <div class="widget__detail">Past 7 days cumulative</div>
@@ -214,6 +214,8 @@ function renderSoilMoistureWidget(soil) {
     const displayVal = formatSoilMoisture(value);
     const pct = value !== null ? Math.min(100, (value / 0.6) * 100) : 0;
 
+    const concernPct = Math.min(100, (TRAIL_THRESHOLDS.SOIL_MOISTURE_HIGH / 0.6) * 100);
+
     let fillColor = 'var(--risk-green)';
     if (value > TRAIL_THRESHOLDS.SOIL_MOISTURE_CRITICAL) fillColor = 'var(--risk-red)';
     else if (value > TRAIL_THRESHOLDS.SOIL_MOISTURE_HIGH) fillColor = 'var(--risk-yellow)';
@@ -221,19 +223,20 @@ function renderSoilMoistureWidget(soil) {
     const deepValue = soil ? formatSoilMoisture(soil.soilMoisture7to28) : 'N/A';
 
     const soilSubtitle = soil && soil.time
-        ? `Latest reading \u2014 ${formatWidgetDate(soil.time)}`
+        ? `Latest reading, ${formatWidgetDate(soil.time)}`
         : 'Latest reading';
 
     return `
         <div class="widget widget--collapsible">
-            <div class="widget__title"><button class="widget__title-btn" type="button">Soil Moisture ${renderInfoButton('soilMoisture')}<span class="widget__collapse-icon">&#x25BC;</span></button></div>
+            <div class="widget__title"><button class="widget__title-btn" type="button">Soil Moisture <span class="widget__collapse-icon">&#x25BC;</span></button>${renderInfoButton('soilMoisture')}</div>
             <div class="widget__subtitle">${soilSubtitle}</div>
             <div class="widget__body">
                 <div class="widget__value">${displayVal}</div>
                 <div class="widget__detail">Surface (0-7cm)</div>
                 <div class="soil-meter">
                     <div class="soil-meter__track">
-                        <div class="soil-meter__fill" style="width: ${pct}%; background: ${fillColor};"></div>
+                        <div class="soil-meter__fill" style="width: ${pct}%; color: ${fillColor};">${pct > 0 ? hatch({ width: 900, height: 14, density: 0.9, seed: 'soil' }) : ''}</div>
+                        <div class="soil-meter__concern" style="left: ${concernPct}%"></div>
                     </div>
                     <div class="soil-meter__thresholds">
                         <span>Dry</span>
@@ -256,8 +259,8 @@ function renderWindWidget(currentHour, raceDaySummary, race) {
 
     return `
         <div class="widget widget--collapsible">
-            <div class="widget__title"><button class="widget__title-btn" type="button">Wind ${renderInfoButton('wind')}<span class="widget__collapse-icon">&#x25BC;</span></button></div>
-            <div class="widget__subtitle">Now \u2014 ${formatWidgetTime(currentHour.time)}</div>
+            <div class="widget__title"><button class="widget__title-btn" type="button">Wind <span class="widget__collapse-icon">&#x25BC;</span></button>${renderInfoButton('wind')}</div>
+            <div class="widget__subtitle">Now, ${formatWidgetTime(currentHour.time)}</div>
             <div class="widget__body">
                 <div class="widget__value">${formatWindSpeed(currentHour.windSpeed)}</div>
                 <div class="widget__detail">${getWindDirectionLabel(currentHour.windDirection)} (${Math.round(currentHour.windDirection)}°)</div>
@@ -288,17 +291,9 @@ function getUvLabel(uv) {
     return 'Extreme';
 }
 
-function getUvColor(uv) {
-    if (uv === null || uv === undefined) return 'transparent';
-    for (const t of UV_THRESHOLDS) {
-        if (uv <= t.max) return t.color;
-    }
-    return UV_THRESHOLDS[UV_THRESHOLDS.length - 1].color;
-}
-
 // Data helpers
 
-function findCurrentHour(hourly, now) {
+export function findCurrentHour(hourly, now) {
     const nowTs = now.getTime();
     let closest = hourly[0];
     let closestDiff = Math.abs(hourly[0].time.getTime() - nowTs);

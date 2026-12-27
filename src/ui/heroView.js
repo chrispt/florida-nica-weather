@@ -1,5 +1,5 @@
 /**
- * Hero section — next race name, venue, countdown timer
+ * Hero section: next race name, venue, countdown timer
  */
 
 import { getCountdown, formatCountdown, formatRaceDates, getRaceStatus, isRaceDayForRace } from '../utils/dateUtils.js';
@@ -25,18 +25,20 @@ export function renderHero(container, race) {
     // Adventure days are not part of the numbered race series, so the hero
     // label names the event type instead of a race number.
     const eventLabel = isRace
-        ? `${isActive ? 'Race Day' : 'Next Race'} — Race #${race.raceNumber}`
-        : `${isActive ? 'Event Day' : 'Next Event'} — Adventure Day`;
+        ? `${isActive ? 'Race Day' : 'Next Race'} · Race #${race.raceNumber}`
+        : `${isActive ? 'Event Day' : 'Next Event'} · Adventure Day`;
     const conferenceLabel = CONFERENCE_LABELS[race.conference];
 
     container.innerHTML = `
         <div class="hero${pastClass}">
-            <div class="hero__label">${eventLabel} — ${conferenceLabel}</div>
-            <div class="hero__race-name">${race.name}</div>
-            <div class="hero__venue">${race.venue} — ${race.city}, ${race.state}</div>
-            <div class="hero__dates">${formatRaceDates(race)}</div>
-            <div class="hero__countdown" id="countdown-value">--</div>
-            <div class="hero__countdown-label" id="countdown-label"></div>
+            <div class="hero__label">${eventLabel} · ${conferenceLabel}</div>
+            <h2 class="hero__race-name">${race.name}</h2>
+            <div class="hero__meta">
+                <span class="hero__venue">${race.venue}, ${race.city}, ${race.state}</span>
+                <span class="hero__dates">${formatRaceDates(race)}</span>
+                <span class="hero__countdown" id="countdown-value">--</span>
+                <span class="hero__countdown-label" id="countdown-label"></span>
+            </div>
         </div>`;
 
     startCountdown(race);
