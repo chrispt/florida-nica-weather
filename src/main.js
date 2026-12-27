@@ -38,6 +38,8 @@ import { renderRaceDayPanel, alertOnNewStrike } from './ui/raceDayPanel.js';
 import { renderInfoButton, setupInfoButtons } from './ui/infoButton.js';
 import { penOutline } from './ui/penMarks.js';
 import { startLightningMonitor, stopLightningMonitor, getLightningStrikeData } from './api/blitzortung.js';
+import { areAlertsUnknown, unknownStatus } from './ui/loadStatus.js';
+import { getAllClearState } from './utils/raceDayLogic.js';
 import { renderLightningMonitor, destroyLightningMonitor } from './ui/lightningMonitor.js';
 
 // DOM containers
@@ -66,12 +68,10 @@ let lastFetchTicker = null;
 let lastStaleBannerHtml = '';
 // Minute of the last strike within 10 miles that The Day was drawn with
 let drawnStrikeMinute = null;
-// True once a fetch has finished, so missing weather means a failed load, not a pending one
-let loadFinished = false;
 // Set when a selector redraw was skipped because its dropdown was open
 let selectorRedrawPending = false;
-// Whether the strip was last drawn with a strike within 10 miles of the selected event
-let drawnStripStrike = false;
+// Events with a strike within 10 miles when the strip was last drawn
+let drawnStrikeKey = '';
 
 // Last computed climate departure per race. Kept so a failed climate fetch does not change
 // the trail score, and saved in the snapshot.
@@ -111,16 +111,42 @@ function createBackToTopButton() {
 }
 
 function drawAttentionStrip() {
-    const race = RACES.find(r => r.id === store.get('activeRaceId'));
-    drawnStripStrike = !!race && hasEventDayStrike(race);
+    drawnStrikeKey = eventStrikeKey();
     // A restored snapshot counts as a finished load: an event it lacks must read as
     // status unknown instead of the quiet line while the first fetch is still running
     const hasWeather = Object.keys(store.get('weatherData') || {}).length > 0;
-    renderAttentionStrip(attentionContainer, handleRaceClick, { loadFinished: loadFinished || hasWeather });
+    renderAttentionStrip(attentionContainer, handleRaceClick, { loadFinished: store.get('loadFinished') || hasWeather });
 }
 
-function hasEventDayStrike(race) {
-    return isRaceDayForRace(race) && getLightningStrikeData(race.id)?.dangerCount > 0;
+/** Strike and awaiting state of today's events, selected or not. A change redraws the lists. */
+function eventStrikeKey() {
+    return RACES.filter(race => isRaceDayForRace(race)).map(race => {
+        const strikes = getLightningStrikeData(race.id);
+        const awaiting = getAllClearState(strikes?.lastDangerStrikeTime ?? null).kind === 'awaiting';
+        return `${race.id}:${strikes?.dangerCount > 0}:${awaiting}`;
+    }).join();
+}
+
+/** NWS alerts for an event that overlap its event hours. */
+function eventAlertsFor(race) {
+    const data = store.get('alertsData')[race.id];
+    return data ? filterAlertsForRaceWindow(data.alerts, race) : [];
+}
+
+/** What the banner and check-ins need to say when an event's data did not all load. */
+function loadNotes(race) {
+    const weatherData = store.get('weatherData');
+    const alertsData = store.get('alertsData');
+    const loadFinished = store.get('loadFinished');
+    // Not reset by a running refresh: a known warning or strike must stay on screen
+    const noData = loadFinished && !weatherData[race.id];
+    return {
+        noData,
+        issued: noData
+            ? { solid: false, lesser: unknownStatus(race, alertsData, store.get('lightningStrikes')).items }
+            : null,
+        alertsMissing: areAlertsUnknown(race, alertsData, weatherData, loadFinished)
+    };
 }
 
 /**
@@ -220,42 +246,53 @@ async function init() {
         // Sound and notification when a strike within 10 miles starts or resets the clock
         if (isRaceDayForRace(race)) alertOnNewStrike(strikeData, race);
 
-        // Re-assess risk with real-time lightning data
-        const weatherData = store.get('weatherData')[race.id];
-        if (weatherData) {
-            const alertsDataForRace = store.get('alertsData')[race.id];
-            const alerts = alertsDataForRace
-                ? filterAlertsForRaceWindow(alertsDataForRace.alerts, race)
-                : [];
-            const riskData = { ...store.get('riskData') };
-            const climateDeparture = riskData[race.id]?.trailDamageDetails?.climateDeparture || null;
-            const aqiDataForRace = store.get('aqiData')[race.id] || null;
-            const hadLiveStrike = !!riskData[race.id]?.days?.some(d => d.liveStrike);
-            const previousLevel = riskData[race.id]?.level;
-            riskData[race.id] = assessRaceRisk(weatherData, race, alerts, climateDeparture, aqiDataForRace, strikeData);
-            store.set('riskData', riskData);
-            drawRiskBanner(race, riskData[race.id], weatherData, alerts);
-            // The Day draws a detected strike at its time, so redraw it when a strike starts,
-            // ends or moves to a later minute
-            const hasLiveStrike = riskData[race.id].days.some(d => d.liveStrike);
-            // The needs-attention strip, check-ins, event list, race-day panel and event selector
-            // read the same risk data: a detected strike must show there too, not only in the banner
-            if (hadLiveStrike !== hasLiveStrike || previousLevel !== riskData[race.id].level) {
-                drawAttentionStrip();
-                renderDecisionTimeline(timelineContainer, race, riskData[race.id], weatherData);
-                renderAllRaces(allRacesContainer, handleRaceClick);
-                redrawKeepingFocus(raceDayContainer, renderRaceDay);
-                // Replacing an open dropdown would close it under the person's cursor
-                // (the 30-second ticker redraws it once it is closed)
-                selectorRedrawPending = isSelectorOpen();
-                if (!selectorRedrawPending) redrawSelector();
-            }
-            if (hadLiveStrike !== hasLiveStrike || (hasLiveStrike && drawnStrikeMinute !== strikeMinute(strikeData))) {
-                drawTheDay(race, weatherData, riskData[race.id], alerts);
-            }
-        } else if (hasEventDayStrike(race) !== drawnStripStrike) {
-            // No forecast to re-score, but the strip still has to show or drop the strike
+        // Re-score every venue with strike data, not only the selected one: strikes for an
+        // event the user switched away from age out too
+        const weatherData = store.get('weatherData');
+        const riskData = { ...store.get('riskData') };
+        const hadLiveStrike = !!riskData[race.id]?.days?.some(d => d.liveStrike);
+        let listsChanged = eventStrikeKey() !== drawnStrikeKey;
+        let rescored = false;
+
+        for (const tracked of RACES) {
+            const strikes = getLightningStrikeData(tracked.id);
+            if (!strikes || !weatherData[tracked.id]) continue;
+            const before = riskData[tracked.id];
+            const climateDeparture = before?.trailDamageDetails?.climateDeparture || null;
+            const aqi = store.get('aqiData')[tracked.id] || null;
+            const after = assessRaceRisk(weatherData[tracked.id], tracked, eventAlertsFor(tracked), climateDeparture, aqi, strikes);
+            riskData[tracked.id] = after;
+            rescored = true;
+            if (!!before?.days?.some(d => d.liveStrike) !== after.days.some(d => d.liveStrike)
+                || before?.level !== after.level) listsChanged = true;
+        }
+        if (rescored) store.set('riskData', riskData);
+
+        const activeWeather = weatherData[race.id];
+        const alerts = eventAlertsFor(race);
+        // With no forecast to re-score, the banner still has to show or drop the strike
+        if (activeWeather || listsChanged) {
+            drawRiskBanner(race, riskData[race.id], activeWeather, alerts, loadNotes(race));
+        }
+        // The needs-attention strip, check-ins, event list, race-day panel and event selector
+        // read the same risk data: a detected strike must show there too, not only in the banner
+        if (listsChanged) {
             drawAttentionStrip();
+            renderDecisionTimeline(timelineContainer, race, riskData[race.id], activeWeather, loadNotes(race));
+            renderAllRaces(allRacesContainer, handleRaceClick);
+            redrawKeepingFocus(raceDayContainer, renderRaceDay);
+            // Replacing an open dropdown would close it under the person's cursor
+            // (the 30-second ticker redraws it once it is closed)
+            selectorRedrawPending = isSelectorOpen();
+            if (!selectorRedrawPending) redrawSelector();
+        }
+        // The Day draws a detected strike at its time, so redraw it when a strike starts,
+        // ends or moves to a later minute
+        if (activeWeather) {
+            const hasLiveStrike = riskData[race.id].days.some(d => d.liveStrike);
+            if (hadLiveStrike !== hasLiveStrike || (hasLiveStrike && drawnStrikeMinute !== strikeMinute(strikeData))) {
+                drawTheDay(race, activeWeather, riskData[race.id], alerts);
+            }
         }
     });
 
@@ -412,7 +449,7 @@ async function fetchAllWeatherData() {
             lastFetchTime: anyWeatherSuccess ? new Date() : store.get('lastFetchTime'),
             isLoading: false
         });
-        loadFinished = true;
+        store.set('loadFinished', true);
         if (anyWeatherSuccess) saveSnapshot();
         else if (Object.keys(weatherData).length === 0) {
             const message = 'Could not reach the weather service. Check your connection or refresh.';
@@ -432,9 +469,11 @@ async function fetchAllWeatherData() {
         store.update({ error: err.message, isLoading: false });
         showError(err.message);
         updateLastFetchDisplay();
-        loadFinished = true;
+        store.set('loadFinished', true);
         // With nothing loaded, replace the loading placeholders
-        if (Object.keys(store.get('weatherData')).length === 0) renderActiveRace();
+        if (!store.get('weatherData')[store.get('activeRaceId')]) renderActiveRace();
+        renderAllRaces(allRacesContainer, handleRaceClick);
+        redrawSelector();
         drawAttentionStrip();
     }
 
@@ -483,7 +522,8 @@ function renderActiveRace() {
         climateDeparture = riskData.trailDamageDetails.climateDeparture;
     }
 
-    const noData = loadFinished && !store.get('isLoading') && !weatherData;
+    const notes = loadNotes(race);
+    const { noData } = notes;
 
     // Update URL hash
     updateURLHash(race.id);
@@ -491,22 +531,20 @@ function renderActiveRace() {
     destroyHero();
     renderHero(heroContainer, race);
     renderAlertsBanner(alertsContainer, alertsDataForRace, race);
-    renderDecisionTimeline(timelineContainer, race, riskData, weatherData, { noData });
+    renderDecisionTimeline(timelineContainer, race, riskData, weatherData, notes);
     // The detail widgets draw loading skeletons without data, so clear them after a failed load
     if (noData) weatherContainer.innerHTML = '';
     else renderWeatherDetails(weatherContainer, weatherData, race, nowcastData, climateDeparture, aqiDataForRace);
-    const eventAlerts = alertsDataForRace
-        ? filterAlertsForRaceWindow(alertsDataForRace.alerts, race)
-        : [];
+    const eventAlerts = eventAlertsFor(race);
     drawTheDay(race, weatherData, riskData, eventAlerts, noData);
-    drawRiskBanner(race, riskData, weatherData, eventAlerts, noData);
+    drawRiskBanner(race, riskData, weatherData, eventAlerts, notes);
 
     renderRaceDay();
 }
 
 /** The risk banner and its share button, which the banner render would otherwise remove. */
-function drawRiskBanner(race, riskData, weatherData, eventAlerts, noData = false) {
-    renderRiskBanner(riskContainer, riskData, race, { noData, weatherData });
+function drawRiskBanner(race, riskData, weatherData, eventAlerts, notes) {
+    renderRiskBanner(riskContainer, riskData, race, { ...notes, weatherData });
     renderShareButton(riskContainer, race, riskData, weatherData, eventAlerts);
     applyAwaitingLayout(isAwaitingForecast(riskData));
 }
@@ -741,7 +779,7 @@ function showLoading(show) {
     // wiped the error that load had just shown.
     if (show && errorContainer) errorContainer.innerHTML = '';
 
-    if (show) {
+    if (show && !store.get('loadFinished')) {
         // Show skeleton loaders for sections that haven't loaded yet
         if (!store.get('weatherData') || Object.keys(store.get('weatherData')).length === 0) {
             if (riskContainer) {

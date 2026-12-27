@@ -5,6 +5,7 @@
 import { RACES } from '../config/raceSchedule.js';
 import { getRaceStatus, daysUntilRace } from '../utils/dateUtils.js';
 import store from '../state/store.js';
+import { isWeatherUnknown, unmonitoredStatus, unmonitoredNote } from './loadStatus.js';
 
 export function renderRaceSelector(container, onSelect) {
     const activeId = store.get('activeRaceId');
@@ -15,12 +16,14 @@ export function renderRaceSelector(container, onSelect) {
 
     const optionHtml = (race) => {
         const risk = riskData[race.id];
-        const badge = risk && (risk.forecastAvailable !== false || risk.nwsOverride) ? `[${risk.level}]` : '';
+        const badge = risk && (risk.forecastAvailable !== false || risk.nwsOverride) ? `[${risk.level}]`
+            : isWeatherUnknown(race, store.get('weatherData'), store.get('loadFinished')) ? '[status unknown]' : '';
         const selected = race.id === activeId ? 'selected' : '';
         // Races are numbered within the season; adventure days sit outside
         // that count and are prefixed so they read differently in the list.
         const prefix = race.eventType === 'race' ? `#${race.raceNumber}` : 'AD';
-        return `<option value="${race.id}" ${selected}>${prefix} ${race.name} ${badge}</option>`;
+        const notWatched = unmonitoredNote(unmonitoredStatus(race, activeId, store.get('lightningStrikes')));
+        return `<option value="${race.id}" ${selected}>${prefix} ${race.name} ${badge}${notWatched ? ` · ${notWatched}` : ''}</option>`;
     };
 
     container.innerHTML = `

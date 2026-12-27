@@ -30,19 +30,26 @@ export function isAwaitingForecast(risk) {
     return !!risk && risk.forecastAvailable === false && !risk.nwsOverride;
 }
 
-export function renderRiskBanner(container, risk, race, { noData = false, weatherData = null } = {}) {
+export function renderRiskBanner(container, risk, race,
+    { noData = false, weatherData = null, issued: unknownIssued = null, alertsMissing = false } = {}) {
+    const alertsNote = alertsMissing
+        ? '<div class="risk-hours-note">NWS alerts not loaded for this event. Check weather.gov.</div>' : '';
+
     if (!risk || risk.overall === undefined) {
         // Past events are not fetched again, so missing data there is not a load failure
         const past = noData && !!race && getRaceStatus(race) === 'past';
         const title = past ? 'Event has passed' : noData ? 'No weather data' : 'Loading...';
         const text = past ? 'Weather for it has not been loaded.'
-            : noData ? 'Could not load the forecast. Use another weather source and refresh.' : 'Fetching weather data...';
+            : noData ? 'Status unknown. Could not load the forecast. Use another weather source and refresh.' : 'Fetching weather data...';
+        const notes = !past && unknownIssued ? renderIssuedNotes(unknownIssued) : '';
         container.innerHTML = `
             <div class="risk-banner risk-banner--PENDING risk-banner--quiet">
                 <div class="risk-banner__header">
                     <span class="risk-banner__level">${title}</span>
                 </div>
                 <div class="risk-banner__summary">${text}</div>
+                ${notes ? `<div class="issued-notes">${notes}</div>` : ''}
+                ${past ? '' : alertsNote}
             </div>`;
         return;
     }
@@ -60,6 +67,7 @@ export function renderRiskBanner(container, risk, race, { noData = false, weathe
                     <span class="risk-banner__level">${past ? 'No forecast' : 'Awaiting forecast'}</span>
                 </div>
                 <div class="risk-banner__summary">${text}</div>
+                ${alertsNote}
                 ${past ? '' : renderAwaitingNow(race, weatherData)}
             </div>`;
         return;
@@ -114,6 +122,7 @@ export function renderRiskBanner(container, risk, race, { noData = false, weathe
             ${renderIssuedNotes(issued) ? `<div class="issued-notes">${renderIssuedNotes(issued)}</div>` : ''}
             <div class="risk-banner__summary">${summary}</div>
             ${nwsOverrideBadge}
+            ${alertsNote}
             ${renderDayRows(days)}
             ${renderHoursNote(race)}
             ${confidence ? `<div class="confidence-tag confidence-tag--${confidence.level}">Forecast: ${confidence.label}${confidence.days > 0 ? ` (${confidence.days}-day)` : ''}</div>` : ''}

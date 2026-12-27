@@ -71,6 +71,12 @@ Pen strokes mean a forecast or a dashboard estimate. Solid means issued or detec
 
 `src/ui/attentionStrip.js` renders into `#attention-strip` at the top of the page: upcoming or active events that are YELLOW or worse, or have an NWS alert during event hours, sorted worst first then by date. Clicking one selects that event. Shows a single quiet line when nothing qualifies. When an NWS alert on a day with no forecast sets the level, the row names the alert and no day. After a load has finished, an upcoming or active event inside the forecast window with no weather gets its own "Weather not loaded: status unknown" row, with any event-hours alerts and, on an event day, a detected strike; if nothing loaded at all, the "could not be loaded" line covers events that have neither.
 
+### Missing data
+
+`src/ui/loadStatus.js` is the one definition of "unknown" for the strip, event list, selector, banner, check-ins and Share Status. An upcoming or active event inside the forecast window with no weather reads "status unknown", never quiet, and still lists its event-hours alerts and a detected strike. Alerts that never loaded for such an event read "NWS alerts not loaded". A kept alert past its expiry is labeled expired; on an event with no weather it does not set a level.
+
+Lightning strikes age out on one page-level timer in `blitzortung.js`, for every venue tracked since the page opened, and `main.js` re-scores each of them. Only the selected event has a live feed, so any other event happening today always gets a strip row and a "lightning not monitored" note in the list and selector, plus "Awaiting league all-clear" for 30 to 60 minutes after its last strike (`unmonitoredStatus`, decided from the selection).
+
 ### Race-day mode and stale data
 
 Audience is the league crew only, so UI text is operational status and staff actions, not rider-facing advice.
