@@ -10,7 +10,8 @@ import { STORAGE_KEYS } from '../config/constants.js';
 import store from '../state/store.js';
 import { levelSwatch, eventIssued, renderIssuedNotes } from './penMarks.js';
 import {
-    isWeatherUnknown, alertsProblem, unknownStatus, lightningNote, unscoredStrikeItems
+    isWeatherUnknown, alertsProblem, unknownStatus, lightningNote, unscoredStrikeItems,
+    strikeHeadline
 } from './loadStatus.js';
 
 // Short conference labels: the rows are narrow, so the full
@@ -80,7 +81,10 @@ export function renderAllRaces(container, onRaceClick) {
             ? { solid: false, lesser: unknownStatus(race, alertsData, strikes).items }
             : eventIssued(hasScore || alertOnly ? risk : null);
         const strike = unknown ? [] : unscoredStrikeItems(race, risk, strikes);
-        const badge = hasScore || alertOnly
+        const strikeForecast = unknown ? null : strikeHeadline(race, risk, strikes);
+        const badge = strikeForecast
+            ? `<span class="race-card__badge race-card__badge--ORANGE">${levelSwatch('ORANGE', { solid: true })}ORANGE</span>`
+            : hasScore || alertOnly
             ? `<span class="race-card__badge race-card__badge--${risk.level}${isTentative ? ' race-card__badge--tentative' : ''}"${isTentative ? ' title="Forecast can still change"' : ''}>${levelSwatch(risk.level, { solid: issued.solid, tentative: isTentative, seed: race.id })}${risk.level}${hasScore ? ` ${risk.overall}` : ''}</span>`
             : `<span class="race-card__badge race-card__badge--none"><span class="swatch swatch--none" aria-hidden="true"></span>${unknown ? 'Unknown' : risk && status === 'upcoming' ? 'No forecast' : '--'}</span>`;
 
@@ -108,6 +112,7 @@ export function renderAllRaces(container, onRaceClick) {
         if (alertsNote) statusText += ` · ${alertsNote}`;
         const lightning = lightningNote(race, activeId, strikes);
         if (lightning) statusText += ` · ${lightning}`;
+        if (strikeForecast) statusText += ` · ${strikeForecast}`;
 
         return `
             <button class="race-card${statusClass}${isTentative ? ' race-card--tentative' : ''}" data-race-id="${race.id}" type="button" aria-label="View ${race.name} weather details">

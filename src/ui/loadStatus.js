@@ -119,3 +119,30 @@ export function unscoredStrikeItems(race, risk, strikes, now = new Date()) {
     const shown = risk?.days?.some(d => d.forecastAvailable && d.liveStrike);
     return live && !shown ? issuedItems({ liveStrike: true }) : [];
 }
+
+/**
+ * The level shown beside a live strike that no scored day carries, naming where it comes
+ * from: "Forecast for Sunday: GREEN", or the NWS alert when that sets the level. "" when
+ * there is neither a forecast nor an alert level.
+ */
+export function forecastLevelLine(risk) {
+    if (!risk || (risk.forecastAvailable === false && !risk.nwsOverride)) return '';
+    const day = risk.days?.find(d => d.date === risk.worstDate);
+    if (risk.nwsOverride && day?.level !== risk.level) return `NWS ${risk.nwsOverrideEvent}: ${risk.level}`;
+    if (!day) return `Forecast level: ${risk.level}`;
+    const weekday = new Date(`${day.date}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' });
+    return `Forecast for ${weekday}: ${risk.level}`;
+}
+
+/**
+ * Set when a live strike no scored day carries outranks the level on record: the strike
+ * (ORANGE) is then the headline and this is the plain line under it. null otherwise, and
+ * for a RED or ORANGE level, which stays the headline with the strike noted beside it.
+ */
+export function strikeHeadline(race, risk, strikes, now = new Date()) {
+    if (!risk || unscoredStrikeItems(race, risk, strikes, now).length === 0) return null;
+    const hasLevel = risk.forecastAvailable !== false || risk.nwsOverride;
+    if (hasLevel && (risk.level === 'ORANGE' || risk.level === 'RED')) return null;
+    const line = forecastLevelLine(risk);
+    return `${line ? `${line}. ` : ''}No forecast hours for today.`;
+}

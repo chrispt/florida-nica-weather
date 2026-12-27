@@ -54,10 +54,12 @@ export function getAttentionItems(riskData, alertsData, now = new Date(),
         }
         const risk = riskData[race.id];
         if (!risk) {
-            if (unmonitored || awaiting) {
+            // During the first load there is no risk yet, but a strike is already known
+            const strike = unscoredStrikeItems(race, null, strikes, now);
+            if (unmonitored || awaiting || strike.length) {
                 items.push({
-                    race, level: 'GREEN', rank: 0, dayLabel: '', driver: '',
-                    issued: { solid: false, lesser: [] }, alertEvent: null, alertsNote, ...lightning
+                    race, level: 'GREEN', rank: strike.length ? LEVEL_RANK.ORANGE : 0, dayLabel: '', driver: '',
+                    issued: { solid: false, lesser: strike }, alertEvent: null, alertsNote, ...lightning
                 });
             }
             continue;

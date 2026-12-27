@@ -33,18 +33,43 @@ export function isAwaitingForecast(risk) {
 
 export function renderRiskBanner(container, risk, race,
     { noData = false, weatherData = null, issued: unknownIssued = null, alertsMissing = false,
-        alertsSince = null, awaiting = false, strike = [] } = {}) {
+        alertsSince = null, awaiting = false, strike = [], strikeForecast = null } = {}) {
     const alertsNote = alertsMissing
         ? '<div class="risk-hours-note">NWS alerts not loaded for this event. Check weather.gov.</div>'
         : alertsSince
             ? `<div class="risk-hours-note">NWS alert updates are failing. Alerts last loaded ${alertsSince}; newer ones would not show. Check weather.gov.</div>`
             : '';
+    // Once the 30 minute wait is over the league still has to confer: below ORANGE that is
+    // the headline, so a GREEN or YELLOW forecast cannot read as an all clear
+    const awaitingHeadline = awaiting && !strikeForecast && risk?.forecastAvailable !== false
+        && (risk?.level === 'GREEN' || risk?.level === 'YELLOW');
     // Live feed, not forecast data: first in the banner, and not greyed when weather is stale
     const live = [
-        strike.length ? renderIssuedNotes({ solid: false, lesser: strike }) : '',
-        awaiting ? `<span class="banner-live__awaiting">${AWAITING_TEXT}</span>` : ''
+        strike.length && !strikeForecast ? renderIssuedNotes({ solid: false, lesser: strike }) : '',
+        awaiting && !awaitingHeadline ? `<span class="banner-live__awaiting">${AWAITING_TEXT}</span>` : ''
     ].join('');
     const liveNote = live ? `<div class="banner-live">${live}</div>` : '';
+
+    // A detected strike with no scored day to carry it: the strike is the headline, on a
+    // solid ORANGE field, with no score. The scored level is only the other day's forecast.
+    if (strikeForecast) {
+        const hasLevel = risk.forecastAvailable !== false || risk.nwsOverride;
+        const others = renderIssuedNotes({ solid: false, lesser: eventIssued(hasLevel ? risk : null).lesser });
+        container.innerHTML = `
+            <div class="risk-banner risk-banner--ORANGE" role="region" aria-label="Race risk assessment">
+                <div class="level-field level-field--solid is-live"></div>
+                ${liveNote}
+                <div class="risk-banner__header is-live">
+                    <span class="risk-banner__level">ORANGE <span class="risk-banner__level-sub risk-banner__level-sub--strike">Lightning detected within 10 miles</span></span>
+                </div>
+                <div class="risk-banner__summary">${escapeHtml(strikeForecast)}</div>
+                ${others ? `<div class="issued-notes">${others}</div>` : ''}
+                ${alertsNote}
+                ${renderDayRows(risk.days)}
+                ${renderHoursNote(race)}
+            </div>`;
+        return;
+    }
 
     if (!risk || risk.overall === undefined) {
         // Past events are not fetched again, so missing data there is not a load failure
@@ -132,11 +157,16 @@ export function renderRiskBanner(container, risk, race,
                 </span>
             </div>
             ${liveNote}
+            ${awaitingHeadline ? `
+            <div class="risk-banner__header is-live">
+                <span class="risk-banner__level risk-banner__level--awaiting">${AWAITING_TEXT}</span>
+            </div>
+            <div class="risk-banner__forecast-level">Forecast level: ${level}</div>` : `
             <div class="risk-banner__header">
                 <span class="risk-banner__level">${level} <span class="risk-banner__level-sub">weather risk</span></span>
-            </div>
+            </div>`}
             ${renderIssuedNotes(issued) ? `<div class="issued-notes">${renderIssuedNotes(issued)}</div>` : ''}
-            <div class="risk-banner__summary">${summary}</div>
+            ${awaitingHeadline && level === 'GREEN' ? '' : `<div class="risk-banner__summary">${summary}</div>`}
             ${nwsOverrideBadge}
             ${alertsNote}
             ${renderDayRows(days)}

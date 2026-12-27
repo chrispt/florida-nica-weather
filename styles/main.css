@@ -408,6 +408,12 @@
     .risk-banner__score { font-size: 5rem; }
 }
 
+/* Live lightning headlines. Words, not a level name, so the awaiting one is set smaller and
+   in the text colour: a large green heading would read as an all clear. */
+.risk-banner__level-sub--strike { font-size: clamp(1.25rem, 3vw, 2rem); line-height: 1.15; }
+.risk-banner .risk-banner__level--awaiting { font-size: clamp(2.6rem, 8vw, 5rem); color: var(--color-text); }
+.risk-banner__forecast-level { margin-top: var(--space-md); font-size: 1rem; font-weight: 700; }
+
 /* ==================== NO FORECAST YET ==================== */
 /* Loading, no data and awaiting forecast are not results, so they are not set as statements */
 .risk-banner--quiet { margin-top: var(--space-md); }
@@ -679,7 +685,7 @@
 /* Stale data is greyed: the weather-derived levels, not the live lightning countdown.
    The risk banner is greyed child by child: a filter on the banner itself would move the
    absolutely positioned level field. */
-.data-stale #risk-banner > .risk-banner > *:not(.banner-live),
+.data-stale #risk-banner > .risk-banner > *:not(.banner-live, .is-live),
 .data-stale #risk-banner > :not(.risk-banner),
 .data-stale #attention-strip,
 .data-stale .rdp__weather,
@@ -687,7 +693,7 @@
     opacity: 0.6;
     filter: grayscale(0.7);
 }
-.data-very-stale #risk-banner > .risk-banner > *:not(.banner-live),
+.data-very-stale #risk-banner > .risk-banner > *:not(.banner-live, .is-live),
 .data-very-stale #risk-banner > :not(.risk-banner),
 .data-very-stale #attention-strip,
 .data-very-stale .rdp__weather,

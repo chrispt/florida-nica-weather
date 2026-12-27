@@ -39,7 +39,8 @@ import { renderInfoButton, setupInfoButtons } from './ui/infoButton.js';
 import { penOutline } from './ui/penMarks.js';
 import { startLightningMonitor, stopLightningMonitor, getLightningStrikeData } from './api/blitzortung.js';
 import {
-    areAlertsUnknown, unknownStatus, alertsFailingSince, alertsProblem, isAwaitingClear, unscoredStrikeItems
+    areAlertsUnknown, unknownStatus, alertsFailingSince, alertsProblem, isAwaitingClear, unscoredStrikeItems,
+    strikeHeadline
 } from './ui/loadStatus.js';
 import { renderLightningMonitor, destroyLightningMonitor } from './ui/lightningMonitor.js';
 
@@ -141,8 +142,13 @@ function loadNotes(race) {
     const loadFinished = store.get('loadFinished');
     // Not reset by a running refresh: a known warning or strike must stay on screen
     const noData = loadFinished && !weatherData[race.id];
+    const risk = store.get('riskData')[race.id];
+    const strikes = store.get('lightningStrikes');
     return {
         noData,
+        // With no weather the issued notes already list a live strike
+        strike: noData ? [] : unscoredStrikeItems(race, risk, strikes),
+        strikeForecast: noData ? null : strikeHeadline(race, risk, strikes),
         issued: noData
             ? { solid: false, lesser: unknownStatus(race, alertsData, store.get('lightningStrikes')).items }
             : null,
@@ -549,13 +555,10 @@ function renderActiveRace() {
 
 /** The risk banner and its share button, which the banner render would otherwise remove. */
 function drawRiskBanner(race, riskData, weatherData, eventAlerts, notes) {
-    const strikes = store.get('lightningStrikes');
     renderRiskBanner(riskContainer, riskData, race, {
         ...notes,
         weatherData,
-        awaiting: isAwaitingClear(race, strikes),
-        // With no weather the issued notes already list a live strike
-        strike: notes.noData ? [] : unscoredStrikeItems(race, riskData, strikes)
+        awaiting: isAwaitingClear(race, store.get('lightningStrikes'))
     });
     renderShareButton(riskContainer, race, riskData, weatherData, eventAlerts);
     applyAwaitingLayout(isAwaitingForecast(riskData));
