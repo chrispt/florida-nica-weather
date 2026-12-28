@@ -121,13 +121,16 @@ export function renderRiskBanner(container, risk, race,
     // An NWS alert during event hours sets a level before any hourly forecast exists. The
     // level is issued, so it is drawn solid, with no score and no factor details.
     if (risk.forecastAvailable === false) {
+        const issued = eventIssued(risk);
+        const notes = renderIssuedNotes(issued);
         container.innerHTML = `
             <div class="risk-banner risk-banner--${risk.level}" role="region" aria-label="Race risk assessment">
-                <div class="level-field ${eventIssued(risk).solid ? 'level-field--solid' : 'level-field--pen'}"></div>
+                <div class="level-field ${issued.solid ? 'level-field--solid' : 'level-field--pen'}"></div>
                 ${liveNote}
                 <div class="risk-banner__header">
                     <span class="risk-banner__level">${risk.level} <span class="risk-banner__level-sub">weather risk</span></span>
                 </div>
+                ${notes ? `<div class="issued-notes">${notes}</div>` : ''}
                 <div class="nws-override-badge">NWS alert: ${escapeHtml(risk.nwsOverrideEvent)}${overrideEnded}</div>
                 <div class="risk-banner__summary">${escapeHtml(risk.summary)}</div>
                 <div class="risk-hours-note">No forecast score yet.${race ? ` ${forecastArrival(race)}` : ''}</div>
