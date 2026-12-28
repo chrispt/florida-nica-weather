@@ -99,7 +99,7 @@ export function getAttentionItems(riskData, alertsData, now = new Date(),
             driver,
             // A solid mark hides lesser items, so the strike is listed on an unsolid copy
             issued: strike.length
-                ? { solid: false, lesser: [...issued.lesser.filter(i => !issued.solid || i.day), ...strike] }
+                ? { solid: false, lesser: [...issued.lesser.filter(i => !issued.solid || i.day || i.show), ...strike] }
                 : issued,
             levelSolid: issued.solid,
             alertEvent: listed ? `${listed.event}${expiredNote(listed, now)}` : null,

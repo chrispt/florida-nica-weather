@@ -85,7 +85,10 @@ export function currentRisk(risk, race, alerts, now = new Date()) {
         // A name has ended on a day only when every alert with that name that day has
         const endedAlerts = [...new Set(onDay.map(a => a.event))]
             .filter(event => onDay.every(a => a.event !== event || hasAlertEnded(a, now)));
-        return { ...rewordEnded(day, onDay, now), endedAlerts };
+        // A day with no forecast was never scored, so its alert names are filled in here
+        const alertEvents = day.forecastAvailable ? day.alertEvents : [...new Set(onDay.map(a => a.event))];
+        return { ...rewordEnded(day, onDay, now), alertEvents, endedAlerts };
     });
-    return { ...rewordEnded(risk, list, now), days };
+    const inForceAlerts = [...new Set(list.filter(a => !hasAlertEnded(a, now)).map(a => a.event))];
+    return { ...rewordEnded(risk, list, now), days, inForceAlerts };
 }
