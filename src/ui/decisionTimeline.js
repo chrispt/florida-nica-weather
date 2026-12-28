@@ -108,12 +108,13 @@ function getMilestoneSnapshot(weatherData, race, hoursBeforeRace) {
  * @param {object} race
  * @param {object} riskData
  * @param {object} weatherData
- * @param {{noData?: boolean, issued?: object, alertsMissing?: boolean}} [options] - the load
- *   finished without weather for this event, what was still issued or detected, and whether
- *   its NWS alerts never loaded
+ * @param {{noData?: boolean, issued?: object, alertsProblem?: string}} [options] - the load
+ *   finished without weather for this event, what was still issued or detected, and the line
+ *   on NWS alerts that never loaded or stopped updating
  */
 export function renderDecisionTimeline(container, race, riskData, weatherData,
-    { noData = false, issued: unknownIssued = null, alertsMissing = false } = {}) {
+    { noData = false, issued: unknownIssued = null, alertsProblem = '', strike = [],
+        strikeForecast = null } = {}) {
     if (!container) return;
 
     const currentWindow = getCurrentDecisionWindow(race);
@@ -159,23 +160,27 @@ export function renderDecisionTimeline(container, race, riskData, weatherData,
     // An NWS alert in event hours sets a level before there is any forecast to score
     const alertOnly = !hasForecast && !!riskData?.nwsOverride;
     const hasLevel = hasForecast || alertOnly;
-    const riskLevel = hasLevel ? riskData.level : 'NONE';
-    const riskBadgeText = hasLevel ? riskLevel : noData ? 'NO DATA' : 'NO FORECAST';
-    const riskSummary = hasForecast ? riskData.summary
+    // A detected strike with no scored day outranks the level on record (strikeHeadline)
+    const riskLevel = strikeForecast ? 'ORANGE' : hasLevel ? riskData.level : 'NONE';
+    const riskBadgeText = strikeForecast || hasLevel ? riskLevel : noData ? 'NO DATA' : 'NO FORECAST';
+    const riskSummary = strikeForecast ? `Lightning detected within 10 miles. ${strikeForecast}`
+        : hasForecast ? riskData.summary
         : alertOnly ? 'No forecast score yet'
         : riskData ? 'No forecast yet'
         : noData ? 'Weather not loaded: status unknown' : 'Loading...';
 
-    const issued = noData && unknownIssued ? unknownIssued : eventIssued(hasLevel ? riskData : null);
+    const issued = strikeForecast ? { solid: true, lesser: [] }
+        : noData && unknownIssued ? unknownIssued : eventIssued(hasLevel ? riskData : null);
 
     container.innerHTML = `
         <div class="decision-timeline section">
             <div class="decision-timeline__header">
                 <div class="decision-timeline__title section__title">Suggested check-ins (dashboard schedule, not league policy) ${renderInfoButton('decisionTimeline')}</div>
                 <div class="decision-timeline__status">
-                    <span class="dt-status-badge dt-status-badge--${riskLevel}">${hasLevel ? levelSwatch(riskLevel, { solid: issued.solid, seed: race.id }) : ''}${riskBadgeText}</span>
+                    <span class="dt-status-badge dt-status-badge--${riskLevel}">${strikeForecast || hasLevel ? levelSwatch(riskLevel, { solid: issued.solid, seed: race.id }) : ''}${riskBadgeText}</span>
                     ${renderIssuedNotes(issued)}
-                    <span class="decision-timeline__summary">${riskSummary}${alertsMissing ? ' · NWS alerts not loaded' : ''}</span>
+                    ${strikeForecast ? '' : renderIssuedNotes({ solid: false, lesser: strike })}
+                    <span class="decision-timeline__summary">${riskSummary}${alertsProblem ? ` · ${alertsProblem}` : ''}</span>
                 </div>
             </div>
             <div class="decision-timeline__line">

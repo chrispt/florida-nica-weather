@@ -84,8 +84,15 @@ export function getLightningStrikeData(raceId) {
 function connect() {
     if (!currentRace) return;
 
+    // One socket at a time: drop a pending retry and close any socket being replaced
+    clearTimeout(reconnectTimer);
+    reconnectTimer = null;
+    ws?.close();
+    ws = null;
+
+    let socket;
     try {
-        ws = new WebSocket(WS_URL);
+        socket = ws = new WebSocket(WS_URL);
     } catch (err) {
         console.warn('Blitzortung WebSocket creation failed:', err);
         updateStoreConnectionStatus(false);
@@ -93,7 +100,10 @@ function connect() {
         return;
     }
 
-    ws.onopen = () => {
+    // A replaced socket still fires its events later. By then ws and currentRace belong to
+    // the new one, so every handler ignores a socket that is not current.
+    socket.onopen = () => {
+        if (socket !== ws) return;
         reconnectAttempts = 0;
 
         // Subscribe to a bounding box ~0.5 degrees around the venue
@@ -104,7 +114,7 @@ function connect() {
             south: currentRace.lat - 0.5
         };
 
-        ws.send(JSON.stringify({
+        socket.send(JSON.stringify({
             west: bbox.west,
             east: bbox.east,
             north: bbox.north,
@@ -114,7 +124,8 @@ function connect() {
         updateStoreConnectionStatus(true);
     };
 
-    ws.onmessage = (event) => {
+    socket.onmessage = (event) => {
+        if (socket !== ws) return;
         try {
             const data = JSON.parse(event.data);
             if (data.lat != null && data.lon != null) {
@@ -125,14 +136,15 @@ function connect() {
         }
     };
 
-    ws.onclose = () => {
+    socket.onclose = () => {
+        if (socket !== ws) return;
         updateStoreConnectionStatus(false);
         if (!intentionalClose) {
             scheduleReconnect();
         }
     };
 
-    ws.onerror = () => {
+    socket.onerror = () => {
         // onclose will fire after onerror
     };
 }

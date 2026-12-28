@@ -12,7 +12,8 @@ import { describeDayHazard } from '../config/riskAssessment.js';
 import store from '../state/store.js';
 import { levelSwatch, eventIssued, renderIssuedNotes, hazardDay } from './penMarks.js';
 import {
-    isWeatherUnknown, areAlertsUnknown, unknownStatus, expiredNote, unmonitoredStatus, AWAITING_TEXT
+    isWeatherUnknown, alertsProblem, unknownStatus, expiredNote, isUnmonitored, isAwaitingClear,
+    unscoredStrikeItems, AWAITING_TEXT
 } from './loadStatus.js';
 
 const LEVEL_RANK = { RED: 3, ORANGE: 2, YELLOW: 1 };
@@ -21,10 +22,10 @@ const CONFERENCE_SHORT = { all: 'All', north: 'North', south: 'South' };
 const escapeHtml = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 /** A row for an event whose weather did not load: only what was issued or detected is known. */
-function unknownItem(race, alertsData, strikes, now, alertsMissing) {
+function unknownItem(race, alertsData, strikes, now) {
     const { level, items, unmapped } = unknownStatus(race, alertsData, strikes, now);
     return {
-        race, unknown: true, alertsMissing,
+        race, unknown: true,
         rank: LEVEL_RANK[level] || 0,
         level: level || 'GREEN',
         dayLabel: '',
@@ -42,19 +43,23 @@ export function getAttentionItems(riskData, alertsData, now = new Date(),
     const items = [];
     for (const race of RACES) {
         if (getRaceStatus(race, now) === 'past') continue;
-        const alertsMissing = loadFinished && areAlertsUnknown(race, alertsData, weatherData, loadFinished, now);
-        const unmonitored = unmonitoredStatus(race, selectedId, strikes, now);
+        const alertsNote = alertsProblem(race, alertsData, weatherData, loadFinished, now);
+        const unmonitored = isUnmonitored(race, selectedId, now);
+        const awaiting = isAwaitingClear(race, strikes, now);
+        const lightning = { unmonitored, awaiting };
         // Every remaining event is fetched; only one inside the forecast window should have weather
         if (loadFinished && isWeatherUnknown(race, weatherData, loadFinished, now)) {
-            items.push({ ...unknownItem(race, alertsData, strikes, now, alertsMissing), unmonitored });
+            items.push({ ...unknownItem(race, alertsData, strikes, now), alertsNote, ...lightning });
             continue;
         }
         const risk = riskData[race.id];
         if (!risk) {
-            if (unmonitored) {
+            // During the first load there is no risk yet, but a strike is already known
+            const strike = unscoredStrikeItems(race, null, strikes, now);
+            if (unmonitored || awaiting || strike.length) {
                 items.push({
-                    race, level: 'GREEN', rank: 0, dayLabel: '', driver: '',
-                    issued: { solid: false, lesser: [] }, alertEvent: null, alertsMissing, unmonitored
+                    race, level: 'GREEN', rank: strike.length ? LEVEL_RANK.ORANGE : 0, dayLabel: '', driver: '',
+                    issued: { solid: false, lesser: strike }, alertEvent: null, alertsNote, ...lightning
                 });
             }
             continue;
@@ -67,8 +72,11 @@ export function getAttentionItems(riskData, alertsData, now = new Date(),
         const alerts = alertsData[race.id]
             ? filterAlertsForRaceWindow(alertsData[race.id].alerts, race)
             : [];
-        // An unwatched event today always gets a row, so the strip never reads quiet for it
-        if ((LEVEL_RANK[level] || 0) === 0 && alerts.length === 0 && !alertsMissing && !unmonitored) continue;
+        const strike = unscoredStrikeItems(race, risk, strikes, now);
+        // An event today that is unwatched or awaiting the league always gets a row, so the
+        // strip never reads quiet for it
+        if ((LEVEL_RANK[level] || 0) === 0 && alerts.length === 0 && !alertsNote && !unmonitored && !awaiting
+            && strike.length === 0) continue;
 
         const worstDay = hasScore && risk.days ? risk.days.find(d => d.date === risk.worstDate) : null;
         // An alert on a day with no forecast set the level, so no scored day is named
@@ -76,15 +84,22 @@ export function getAttentionItems(riskData, alertsData, now = new Date(),
         const unscored = !!risk.nwsOverride && LEVEL_RANK[level] > (LEVEL_RANK[worstDay?.level] || 0);
         const driver = unscored ? `NWS ${risk.nwsOverrideEvent}`
             : worstDay ? describeDayHazard(hazardDay(worstDay)) : '';
+        const issued = hasLevel ? eventIssued(risk) : { solid: false, lesser: [] };
         items.push({
-            race, level, rank: LEVEL_RANK[level] || 0,
+            race, level,
+            // A strike with no scored day sorts as ORANGE without changing the scored level
+            rank: Math.max(LEVEL_RANK[level] || 0, strike.length ? LEVEL_RANK.ORANGE : 0),
             // A day label names the day that sets the level, so a row with no level has none
             dayLabel: LEVEL_RANK[level] && !unscored && worstDay && race.dates.start !== race.dates.end ? worstDay.label : '',
             driver,
-            issued: hasLevel ? eventIssued(risk) : { solid: false, lesser: [] },
+            // A solid mark hides lesser items, so the strike is listed on an unsolid copy
+            issued: strike.length
+                ? { solid: false, lesser: [...issued.lesser.filter(i => !issued.solid || i.day), ...strike] }
+                : issued,
+            levelSolid: issued.solid,
             alertEvent: alerts.length > 0 ? `${alerts[0].event}${expiredNote(alerts[0], now)}` : null,
-            alertsMissing,
-            unmonitored
+            alertsNote,
+            ...lightning
         });
     }
     items.sort((a, b) => b.rank - a.rank || a.race.dates.start.localeCompare(b.race.dates.start));
@@ -101,7 +116,7 @@ export function renderAttentionStrip(container, onSelect, { loadFinished = false
         selectedId: store.get('activeRaceId')
     });
     // When nothing loaded at all, one line says so; only events with an alert or strike get a row
-    if (!hasWeather) items = items.filter(i => !i.unknown || i.issued.lesser.length > 0 || i.alertEvent || i.unmonitored);
+    if (!hasWeather) items = items.filter(i => !i.unknown || i.issued.lesser.length > 0 || i.alertEvent || i.unmonitored || i.awaiting);
     const noDataMessage = store.get('error') ? 'Weather data could not be loaded. Event status unknown.'
         : 'Loading event status';
 
@@ -112,20 +127,23 @@ export function renderAttentionStrip(container, onSelect, { loadFinished = false
         return;
     }
 
-    const rows = items.map(({ race, level, rank, unknown, dayLabel, driver, issued, alertEvent, alertsMissing, unmonitored }) => {
+    const rows = items.map(({ race, level, rank, unknown, dayLabel, driver, issued, levelSolid, alertEvent, alertsNote, unmonitored, awaiting }) => {
         const detail = [dayLabel, driver].filter(Boolean).join(': ');
+        const scored = LEVEL_RANK[level] && !unknown;
+        // rank can be above the scored level (an unscored strike), and colours the row
+        const tone = rank > (LEVEL_RANK[level] || 0) ? 'ORANGE' : level;
         return `
-            <button type="button" class="attention-item attention-item--${rank ? level : 'alert-only'}" data-race-id="${race.id}">
+            <button type="button" class="attention-item attention-item--${rank ? tone : 'alert-only'}" data-race-id="${race.id}">
                 <span class="attention-item__name">${escapeHtml(race.name)}</span>
                 <span class="race-card__conf race-card__conf--${race.conference}" title="${CONFERENCE_LABELS[race.conference]}">${CONFERENCE_SHORT[race.conference]}</span>
                 <span class="attention-item__date">${formatRaceDates(race)}</span>
-                ${rank && !unknown ? `<span class="attention-item__level">${levelSwatch(level, { solid: issued.solid, seed: race.id })}${level}</span>` : ''}
+                ${scored ? `<span class="attention-item__level">${levelSwatch(level, { solid: levelSolid, seed: race.id })}${level}</span>` : ''}
                 ${rank || unknown ? renderIssuedNotes(issued) : ''}
                 ${detail ? `<span class="attention-item__driver">${escapeHtml(detail)}</span>` : ''}
                 ${alertEvent ? `<span class="attention-item__alert" title="${escapeHtml(alertEvent)}">NWS alert</span>` : ''}
-                ${alertsMissing ? '<span class="attention-item__driver">NWS alerts not loaded</span>' : ''}
+                ${alertsNote ? `<span class="attention-item__driver">${alertsNote}</span>` : ''}
                 ${unmonitored ? '<span class="attention-item__driver">Lightning not monitored while another event is selected. Select it for live strikes.</span>' : ''}
-                ${unmonitored?.awaiting ? `<span class="attention-item__driver">${AWAITING_TEXT}</span>` : ''}
+                ${awaiting ? `<span class="attention-item__driver">${AWAITING_TEXT}</span>` : ''}
             </button>`;
     }).join('');
 
