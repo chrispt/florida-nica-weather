@@ -4,9 +4,10 @@
  * so none of them reads quieter than another.
  */
 
-import { getRaceStatus, getForecastOpenDate, getLocalDateStr, getWallDateStr, EVENT_TIMEZONE } from '../utils/dateUtils.js';
+import { getRaceStatus, getForecastOpenDate, getLocalDateStr, getWallDateStr } from '../utils/dateUtils.js';
 import { filterAlertsForRaceWindow } from '../api/nwsAlerts.js';
 import { NWS_ALERT_LEVELS } from '../config/constants.js';
+import { hasAlertEnded, formatAlertWhen } from '../utils/alertTime.js';
 import { issuedItems } from './penMarks.js';
 import { getAllClearState } from '../utils/raceDayLogic.js';
 
@@ -28,10 +29,9 @@ export function areAlertsUnknown(race, alertsData, weatherData, loadFinished, no
     return settled && !alertsData?.[race.id] && isDataDue(race, now);
 }
 
-/** " (expired Sat 2:00 PM)" for a kept alert whose expiry has passed, else "". */
+/** " (expired Sat 2:00 PM ET)" for a kept alert that has clearly ended, else "". */
 export function expiredNote(alert, now = new Date()) {
-    if (!alert.expires || alert.expires > now) return '';
-    return ` (expired ${formatWhen(alert.expires)})`;
+    return hasAlertEnded(alert, now) ? ` (expired ${formatAlertWhen(alert.expires)})` : '';
 }
 
 /**
@@ -58,13 +58,6 @@ export function unknownStatus(race, alertsData, strikes, now = new Date()) {
     return { level, items, unmapped };
 }
 
-/** "Sat 1:00 PM" in the event timezone. */
-function formatWhen(date) {
-    return date.toLocaleString('en-US', {
-        weekday: 'short', hour: 'numeric', minute: '2-digit', hour12: true, timeZone: EVENT_TIMEZONE
-    });
-}
-
 /**
  * When a due event's alerts last loaded, if the latest request for them failed. The kept
  * list is still shown, but a newer alert would not be in it.
@@ -72,7 +65,7 @@ function formatWhen(date) {
  */
 export function alertsFailingSince(race, alertsData, now = new Date()) {
     const data = alertsData?.[race.id];
-    return data?.updateFailed && isDataDue(race, now) ? formatWhen(data.fetchedAt) : null;
+    return data?.updateFailed && isDataDue(race, now) ? formatAlertWhen(data.fetchedAt) : null;
 }
 
 /** One line on the state of an event's alerts, "" when they are loaded and up to date. */

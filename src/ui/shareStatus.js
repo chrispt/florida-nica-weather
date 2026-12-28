@@ -5,7 +5,8 @@
 import { RACES, CONFERENCE_LABELS } from '../config/raceSchedule.js';
 import { formatRaceDates, formatForecastOpenDate, formatHour12, getRaceStatus, EVENT_TIMEZONE } from '../utils/dateUtils.js';
 import { describeDayHazard } from '../config/riskAssessment.js';
-import { isDataDue, expiredNote, alertsFailingSince } from './loadStatus.js';
+import { isDataDue, alertsFailingSince } from './loadStatus.js';
+import { alertSummary, alertEndText } from '../utils/alertTime.js';
 import store from '../state/store.js';
 
 /** A blank line, then one line per event day. */
@@ -50,7 +51,7 @@ export function generateStatusText(race, riskData, weatherData, alerts = [],
         lines.push(`Risk: not yet available (hourly forecast opens ${formatForecastOpenDate(race)})`);
     } else {
         lines.push(`Overall: ${riskData.level} (${riskData.overall}/100)`);
-        lines.push(riskData.summary);
+        lines.push(alertSummary(riskData, alerts));
         lines.push(...dayLines(riskData));
 
         // Heavy rain and air quality only when they are what sets the level
@@ -82,10 +83,7 @@ export function generateStatusText(race, riskData, weatherData, alerts = [],
         lines.push('');
         lines.push('NWS alerts during event hours:');
         for (const a of alerts) {
-            const until = expiredNote(a) || (a.expires
-                ? ` until ${a.expires.toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit', hour12: true, timeZone: EVENT_TIMEZONE })}`
-                : '');
-            lines.push(`  ${a.event}${until}`);
+            lines.push(`  ${a.event}, ${alertEndText(a)}`);
         }
     }
 

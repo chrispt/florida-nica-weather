@@ -15,6 +15,7 @@ import {
     getEventDates, getEventDayWindow
 } from '../utils/dateUtils.js';
 import { formatClock } from '../utils/raceDayLogic.js';
+import { hasAlertEnded } from '../utils/alertTime.js';
 import { renderInfoButton, setupInfoButtons } from './infoButton.js';
 import { hatch, penOutline, skyCell, levelSwatch, LEVEL_DENSITY } from './penMarks.js';
 import { buildDayLanes } from '../utils/dayLanes.js';
@@ -281,7 +282,7 @@ function renderLanes(date, weatherData, race, riskData, eventAlerts, options) {
         rows.push(renderBar({
             runs: [{ from: firstCol, to: lastCol }],
             level,
-            label: `NWS ${alert.event}${level ? ` ${level}` : ''} ${times}${outside ? ', outside event hours' : ''}`,
+            label: `NWS ${alert.event}${level ? ` ${level}` : ''} ${times}${outside ? ', outside event hours' : ''}${hasAlertEnded(alert) ? ', expired' : ''}`,
             solid: true,
             eventStart: race.raceHours.start
         }));
