@@ -9,7 +9,7 @@ import { fetchNWSAlerts, filterAlertsForRaceWindow } from './api/nwsAlerts.js';
 import { fetchClimatePrecipNormal } from './api/openMeteoClimate.js';
 import { fetchAirQuality } from './api/openMeteoAirQuality.js';
 import { assessRaceRisk } from './config/riskAssessment.js';
-import { findNextRace, isRaceDay, isRaceDayForRace, getRemainingRaces, isEventActiveOrWithin } from './utils/dateUtils.js';
+import { findNextRace, isRaceDay, isRaceDayForRace, getRemainingRaces, isEventActiveOrWithin, getLocalDateStr } from './utils/dateUtils.js';
 import { formatRelativeTime } from './utils/formatting.js';
 import { renderHero, destroyHero } from './ui/heroView.js';
 import { renderRiskBanner, isAwaitingForecast } from './ui/riskBanner.js';
@@ -39,7 +39,7 @@ import { renderInfoButton, setupInfoButtons } from './ui/infoButton.js';
 import { penOutline } from './ui/penMarks.js';
 import {
     areAlertsUnknown, unknownStatus, alertsFailingSince, alertsProblem, isAwaitingClear, unscoredStrikeItems,
-    strikeHeadline
+    strikeHeadline, lightningLine
 } from './ui/loadStatus.js';
 
 // DOM containers
@@ -63,6 +63,8 @@ const raceDayContainer = document.getElementById('race-day-panel');
 const appEl = document.getElementById('app');
 
 let refreshTimer = null;
+// Eastern date the page was last drawn for
+let drawnDate = null;
 let lastFetchTicker = null;
 let lastStaleBannerHtml = '';
 // Last computed climate departure per race. Kept so a failed climate fetch does not change
@@ -652,6 +654,15 @@ function updateLastFetchDisplay() {
         }
         updateStaleness();
         syncRaceDayPanel();
+        // A new day changes which events are today: redraw what carries the lightning line
+        if (drawnDate !== getLocalDateStr()) {
+            const firstRun = !drawnDate;
+            drawnDate = getLocalDateStr();
+            if (!firstRun) {
+                renderActiveRace();
+                drawAttentionStrip();
+            }
+        }
     };
     render();
 
@@ -668,6 +679,8 @@ function showLoading(show) {
     if (show && errorContainer) errorContainer.innerHTML = '';
 
     if (show && !store.get('loadFinished')) {
+        // The skeletons replace the banner and check-ins, so they carry the line too
+        const line = lightningLine(RACES.find(r => r.id === store.get('activeRaceId')));
         // Show skeleton loaders for sections that haven't loaded yet
         if (!store.get('weatherData') || Object.keys(store.get('weatherData')).length === 0) {
             if (riskContainer) {
@@ -677,6 +690,7 @@ function showLoading(show) {
                         <div class="skeleton__line skeleton__line--heading"></div>
                         <div class="skeleton__line skeleton__line--long"></div>
                         <div class="skeleton__line skeleton__line--medium"></div>
+                        ${line}
                     </div>`;
             }
             if (timelineContainer) {
@@ -686,6 +700,7 @@ function showLoading(show) {
                         <div class="skeleton__line skeleton__line--long"></div>
                         <div class="skeleton__line skeleton__line--short"></div>
                         <div class="skeleton__line skeleton__line--medium"></div>
+                        ${line}
                     </div>`;
             }
         }

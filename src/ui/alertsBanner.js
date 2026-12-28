@@ -36,7 +36,7 @@ export function renderAlertsBanner(container, alertsData, race = null) {
                 </div>
                 ${outside ? '<div class="alert-card__outside">outside event hours</div>' : ''}
                 <div class="alert-card__headline">${escapeHtml(alert.headline || '')}</div>
-                ${alert.expires ? `<div class="alert-card__expires">Expires: ${formatAlertTime(alert.expires)}</div>` : ''}
+                ${alert.expires ? `<div class="alert-card__expires">Until: ${formatAlertTime(alert.expires)}</div>` : ''}
                 <div class="alert-card__description hidden">${escapeHtml(alert.description || '').replace(/\n/g, '<br>')}</div>
                 ${alert.instruction ? `<div class="alert-card__instruction hidden">${escapeHtml(alert.instruction).replace(/\n/g, '<br>')}</div>` : ''}
                 <button type="button" class="alert-card__toggle">Show details</button>
@@ -78,7 +78,7 @@ function formatAlertTime(date) {
 
 function escapeHtml(str) {
     if (!str) return '';
-    return str
+    return String(str)
         .replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;')

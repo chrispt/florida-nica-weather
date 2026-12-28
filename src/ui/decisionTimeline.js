@@ -11,6 +11,7 @@ import { daysUntilEventEnd, getRacingDay, easternInstant, EVENT_TIMEZONE } from 
 import { formatTemperature } from '../utils/formatting.js';
 import { getWeatherDescription } from '../config/weatherCodes.js';
 import { renderInfoButton, setupInfoButtons } from './infoButton.js';
+import { lightningLine } from './loadStatus.js';
 import { skyGlyph, levelSwatch, eventIssued, renderIssuedNotes } from './penMarks.js';
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -182,6 +183,7 @@ export function renderDecisionTimeline(container, race, riskData, weatherData,
                     ${strikeForecast ? '' : renderIssuedNotes({ solid: false, lesser: strike })}
                     <span class="decision-timeline__summary">${riskSummary}${alertsProblem ? ` · ${alertsProblem}` : ''}</span>
                 </div>
+                ${lightningLine(race)}
             </div>
             <div class="decision-timeline__line">
                 ${milestones}
