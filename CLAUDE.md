@@ -60,7 +60,7 @@ Pen strokes mean a forecast or a dashboard estimate. Solid means issued or detec
 - A level mark (banner field and day rows, attention strip, event list, check-ins header) is solid only when a mapped event-hours NWS alert (`NWS_ALERT_LEVELS`) or a detected strike (ORANGE) is itself at or above the level shown, on the day that sets the level (`risk.worstDate`; per-day rows use their own day). One exception: an alert on a day with no forecast yet that raises the event level above every scored day is also solid.
 - A lesser alert or strike next to a hatched mark is listed separately with a small solid swatch ("ORANGE: lightning detected within 10 miles"). Unmapped alerts are not listed there.
 - Event-level marks also list alerts and strikes from the other scored days with their day label ("ORANGE: Sat pre-ride, NWS Severe Thunderstorm Warning"), also beside a solid mark; solid is still judged on the day that sets the level.
-- A solid mark resting only on ended alerts also lists that day's alerts still in force. An undated ended note names its day when the same alert is in force on another event day.
+- A solid mark resting only on ended alerts also lists that day's alerts still in force, and at event level those on days with no forecast, with their day name. An undated ended note names its day when the same alert is in force on another event day.
 - When a detected strike is below the day's level, hazard text names the forecast driver (`hazardDay`).
 - NWS alert cards and The Day's alert bars take a level colour only inside event hours. Others are neutral and say "outside event hours".
 - Solid marks have a `--lvl-edge` border (at least 3:1 against the page ground in both themes) and system-colour borders in forced-colors mode.

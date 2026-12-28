@@ -50,6 +50,7 @@ export function dayIssued(day) {
     const onlyEnded = marks.length > 0 && marks.every(i => i.ended);
     return {
         solid: marks.length > 0,
+        onlyEnded,
         lesser: issued.filter(i => LEVEL_RANK[i.level] < rank)
             .map(i => (onlyEnded && !i.ended ? { ...i, show: true } : i))
     };
@@ -65,7 +66,7 @@ export function eventIssued(risk) {
     // An alert on a day with no forecast yet raises the event level above every scored day
     const unscored = risk.nwsOverride && LEVEL_RANK[risk.level] > (LEVEL_RANK[day?.level] ?? -1);
     if (unscored) day = undefined;
-    const { solid, lesser } = unscored ? { solid: true, lesser: [] } : dayIssued(day);
+    const { solid, lesser, onlyEnded } = unscored ? { solid: true, lesser: [] } : dayIssued(day);
 
     const key = (item) => `${item.level}|${item.text}`;
     // A solid mark hides its own day's lesser items, so those must not stop another day listing them
@@ -76,9 +77,9 @@ export function eventIssued(risk) {
     lesser.forEach((item, n) => {
         if (item.ended && risk.inForceAlerts?.includes(item.event)) lesser[n] = { ...item, text: `${day.label}, ${item.text}` };
     });
-    // A day with no forecast is listed only when its alert set the level and has ended: then
-    // its alerts still in force must show
-    const listUnforecast = unscored && risk.overrideExpired;
+    // A day with no forecast is listed only when the level mark rests on ended alerts, its own
+    // or a scored day's: then its alerts still in force must show
+    const listUnforecast = unscored ? risk.overrideExpired : onlyEnded;
     for (const other of risk.days || []) {
         if (other === day || (!other.forecastAvailable && !listUnforecast)) continue;
         for (const item of issuedItems(other)) {
