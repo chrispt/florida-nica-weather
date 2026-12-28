@@ -156,6 +156,9 @@ export function renderDecisionTimeline(container, race, riskData, weatherData,
             </div>`;
     }).join('');
 
+    // Alerts may have ended since the risk was scored
+    const current = currentRisk(riskData, race, eventAlerts);
+
     // No data, or the event is beyond the forecast window: say so. A zero score here
     // is "nothing to score", not "conditions look good".
     const hasForecast = !!riskData && riskData.forecastAvailable !== false;
@@ -166,13 +169,13 @@ export function renderDecisionTimeline(container, race, riskData, weatherData,
     const riskLevel = strikeForecast ? 'ORANGE' : hasLevel ? riskData.level : 'NONE';
     const riskBadgeText = strikeForecast || hasLevel ? riskLevel : noData ? 'NO DATA' : 'NO FORECAST';
     const riskSummary = strikeForecast ? `Lightning detected within 10 miles. ${strikeForecast}`
-        : hasForecast ? currentRisk(riskData, race, eventAlerts).summary
+        : hasForecast ? current.summary
         : alertOnly ? 'No forecast score yet'
         : riskData ? 'No forecast yet'
         : noData ? 'Weather not loaded: status unknown' : 'Loading...';
 
     const issued = strikeForecast ? { solid: true, lesser: [] }
-        : noData && unknownIssued ? unknownIssued : eventIssued(hasLevel ? riskData : null);
+        : noData && unknownIssued ? unknownIssued : eventIssued(hasLevel ? current : null);
 
     container.innerHTML = `
         <div class="decision-timeline section">

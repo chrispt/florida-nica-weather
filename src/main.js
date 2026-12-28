@@ -672,7 +672,8 @@ function updateLastFetchDisplay() {
         if (drawnDate !== getLocalDateStr()) {
             const firstRun = !drawnDate;
             drawnDate = getLocalDateStr();
-            if (!firstRun) {
+            // An alert ending redraws all of this and more below
+            if (!firstRun && !newlyEnded) {
                 renderActiveRace();
                 drawAttentionStrip();
             }

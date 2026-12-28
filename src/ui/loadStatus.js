@@ -54,7 +54,8 @@ export function unknownStatus(race, alertsData, strikes, now = new Date()) {
         const mapped = NWS_ALERT_LEVELS[a.event];
         if (note && mapped) items.push({ kind: 'alert', level: mapped.level, text: `NWS ${a.event}${note}` });
     }
-    const unmapped = alerts.find(a => !NWS_ALERT_LEVELS[a.event]) || null;
+    const isUnmapped = a => !NWS_ALERT_LEVELS[a.event];
+    const unmapped = current.find(isUnmapped) || alerts.find(isUnmapped) || null;
     return { level, items, unmapped };
 }
 

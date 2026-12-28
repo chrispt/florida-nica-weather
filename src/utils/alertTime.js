@@ -80,8 +80,12 @@ export function currentRisk(risk, race, alerts, now = new Date()) {
     const list = alerts || [];
     const days = risk.days?.map(day => {
         const w = getEventDayWindow(race, day.date);
-        return rewordEnded(day, list.filter(a => (a.onset || new Date(0)) <= w.end
-            && (a.expires || new Date('2099-12-31')) >= w.start), now);
+        const onDay = list.filter(a => (a.onset || new Date(0)) <= w.end
+            && (a.expires || new Date('2099-12-31')) >= w.start);
+        // A name has ended on a day only when every alert with that name that day has
+        const endedAlerts = [...new Set(onDay.map(a => a.event))]
+            .filter(event => onDay.every(a => a.event !== event || hasAlertEnded(a, now)));
+        return { ...rewordEnded(day, onDay, now), endedAlerts };
     });
     return { ...rewordEnded(risk, list, now), days };
 }

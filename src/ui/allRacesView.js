@@ -9,6 +9,8 @@ import { renderFloridaMap } from './floridaMap.js';
 import { STORAGE_KEYS } from '../config/constants.js';
 import store from '../state/store.js';
 import { levelSwatch, eventIssued, renderIssuedNotes } from './penMarks.js';
+import { filterAlertsForRaceWindow } from '../api/nwsAlerts.js';
+import { currentRisk } from '../utils/alertTime.js';
 import {
     isWeatherUnknown, alertsProblem, unknownStatus, lightningNote, unscoredStrikeItems,
     strikeHeadline
@@ -60,7 +62,10 @@ export function renderAllRaces(container, onRaceClick) {
 
     const cards = RACES.map(race => {
         const status = getRaceStatus(race);
-        const risk = riskData[race.id];
+        const alerts = alertsData[race.id]
+            ? filterAlertsForRaceWindow(alertsData[race.id].alerts, race)
+            : [];
+        const risk = currentRisk(riskData[race.id], race, alerts);
         const activeId = store.get('activeRaceId');
         const isRace = race.eventType === 'race';
 

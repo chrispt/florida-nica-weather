@@ -30,7 +30,7 @@ const escapeHtml = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<'
 export function issuedItems(day) {
     const issued = [...new Set(day.alertEvents || [])]
         .filter(event => NWS_ALERT_LEVELS[event])
-        .map(event => ({ kind: 'alert', level: NWS_ALERT_LEVELS[event].level, text: `NWS ${event}` }));
+        .map(event => ({ kind: 'alert', level: NWS_ALERT_LEVELS[event].level, text: `NWS ${event}${day.endedAlerts?.includes(event) ? ' (expired)' : ''}` }));
     // NICA matrix: detected lightning within 10 miles is ORANGE
     if (day.liveStrike) issued.push({ kind: 'strike', level: 'ORANGE', text: STRIKE_TEXT });
     return issued;
