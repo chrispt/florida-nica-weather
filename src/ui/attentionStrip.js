@@ -13,7 +13,7 @@ import store from '../state/store.js';
 import { levelSwatch, eventIssued, renderIssuedNotes, hazardDay } from './penMarks.js';
 import {
     isWeatherUnknown, alertsProblem, unknownStatus, expiredNote, isAwaitingClear,
-    unscoredStrikeItems, AWAITING_TEXT
+    unscoredStrikeItems, AWAITING_TEXT, lightningLine
 } from './loadStatus.js';
 
 const LEVEL_RANK = { RED: 3, ORANGE: 2, YELLOW: 1 };
@@ -45,7 +45,9 @@ export function getAttentionItems(riskData, alertsData, now = new Date(),
         if (getRaceStatus(race, now) === 'past') continue;
         const alertsNote = alertsProblem(race, alertsData, weatherData, loadFinished, now);
         const awaiting = isAwaitingClear(race, strikes, now);
-        const lightning = { awaiting };
+        // An event today always gets a row, so the strip never reads quiet for it
+        const today = getRaceStatus(race, now) === 'active';
+        const lightning = { awaiting, today };
         // Every remaining event is fetched; only one inside the forecast window should have weather
         if (loadFinished && isWeatherUnknown(race, weatherData, loadFinished, now)) {
             items.push({ ...unknownItem(race, alertsData, strikes, now), alertsNote, ...lightning });
@@ -55,7 +57,7 @@ export function getAttentionItems(riskData, alertsData, now = new Date(),
         if (!risk) {
             // During the first load there is no risk yet, but a strike is already known
             const strike = unscoredStrikeItems(race, null, strikes, now);
-            if (awaiting || strike.length) {
+            if (today || awaiting || strike.length) {
                 items.push({
                     race, level: 'GREEN', rank: strike.length ? LEVEL_RANK.ORANGE : 0, dayLabel: '', driver: '',
                     issued: { solid: false, lesser: strike }, alertEvent: null, alertsNote, ...lightning
@@ -72,9 +74,7 @@ export function getAttentionItems(riskData, alertsData, now = new Date(),
             ? filterAlertsForRaceWindow(alertsData[race.id].alerts, race)
             : [];
         const strike = unscoredStrikeItems(race, risk, strikes, now);
-        // An event today that is awaiting the league always gets a row, so the strip never
-        // reads quiet for it
-        if ((LEVEL_RANK[level] || 0) === 0 && alerts.length === 0 && !alertsNote && !awaiting
+        if ((LEVEL_RANK[level] || 0) === 0 && alerts.length === 0 && !alertsNote && !today
             && strike.length === 0) continue;
 
         const worstDay = hasScore && risk.days ? risk.days.find(d => d.date === risk.worstDate) : null;
@@ -114,7 +114,7 @@ export function renderAttentionStrip(container, onSelect, { loadFinished = false
         weatherData, strikes: store.get('lightningStrikes') || {}, loadFinished
     });
     // When nothing loaded at all, one line says so; only events with an alert or strike get a row
-    if (!hasWeather) items = items.filter(i => !i.unknown || i.issued.lesser.length > 0 || i.alertEvent || i.awaiting);
+    if (!hasWeather) items = items.filter(i => !i.unknown || i.issued.lesser.length > 0 || i.alertEvent || i.today);
     const noDataMessage = store.get('error') ? 'Weather data could not be loaded. Event status unknown.'
         : 'Loading event status';
 
@@ -141,6 +141,7 @@ export function renderAttentionStrip(container, onSelect, { loadFinished = false
                 ${alertEvent ? `<span class="attention-item__alert" title="${escapeHtml(alertEvent)}">NWS alert</span>` : ''}
                 ${alertsNote ? `<span class="attention-item__driver">${alertsNote}</span>` : ''}
                 ${awaiting ? `<span class="attention-item__driver">${AWAITING_TEXT}</span>` : ''}
+                ${lightningLine(race)}
             </button>`;
     }).join('');
 

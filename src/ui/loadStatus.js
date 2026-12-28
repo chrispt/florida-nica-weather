@@ -82,6 +82,15 @@ export function alertsProblem(race, alertsData, weatherData, loadFinished, now =
     return since ? `NWS alert updates failing, last loaded ${since}` : '';
 }
 
+export const NO_LIGHTNING_TEXT = 'This page does not detect lightning. Use a trusted lightning detection app.';
+
+/** The lightning line for an event happening today, "" for any other. */
+export function lightningLine(race, now = new Date()) {
+    return race && getRaceStatus(race, now) === 'active'
+        ? `<span class="lightning-line">${NO_LIGHTNING_TEXT}</span>`
+        : '';
+}
+
 export const AWAITING_TEXT = 'Awaiting league all-clear';
 
 /**

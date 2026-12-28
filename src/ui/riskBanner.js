@@ -19,7 +19,7 @@ import { renderInfoButton, setupInfoButtons } from './infoButton.js';
 import {
     hatch, levelSwatch, dayIssued, eventIssued, renderIssuedNotes, hazardDay, LEVEL_DENSITY
 } from './penMarks.js';
-import { AWAITING_TEXT } from './loadStatus.js';
+import { AWAITING_TEXT, lightningLine } from './loadStatus.js';
 
 const escapeHtml = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -45,6 +45,8 @@ export function renderRiskBanner(container, risk, race,
         && (risk?.level === 'GREEN' || risk?.level === 'YELLOW');
     // Live feed, not forecast data: first in the banner, and not greyed when weather is stale
     const live = [
+        // Not forecast data either, so it sits here and is not greyed when weather is stale
+        lightningLine(race),
         strike.length && !strikeForecast ? renderIssuedNotes({ solid: false, lesser: strike }) : '',
         awaiting && !awaitingHeadline ? `<span class="banner-live__awaiting">${AWAITING_TEXT}</span>` : ''
     ].join('');

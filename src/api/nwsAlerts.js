@@ -32,13 +32,27 @@ export async function fetchNWSAlerts(lat, lon) {
         }
 
         const data = await response.json();
-        const alerts = (data.features || []).map(transformAlert);
+        // A real "no alerts" reply has features: []. A reply that is not fully readable is a
+        // failed request, so it can never replace a kept warning.
+        if (!Array.isArray(data?.features) || !data.features.every(isReadableAlert)) {
+            console.warn('NWS Alerts API reply was not readable');
+            return { alerts: [], fetchedAt: new Date(), failed: true };
+        }
+        const alerts = data.features.map(transformAlert);
 
         return { alerts, fetchedAt: new Date() };
     } catch (error) {
         console.warn('NWS Alerts fetch failed:', error.message);
         return { alerts: [], fetchedAt: new Date(), failed: true };
     }
+}
+
+/** An entry needs a text event, and any onset, expires or ends it gives must be a date. */
+function isReadableAlert(feature) {
+    const p = feature?.properties;
+    if (typeof p?.event !== 'string' || !p.event.trim()) return false;
+    return [p.onset, p.expires, p.ends].every(v =>
+        v == null || v === '' || (typeof v === 'string' && !Number.isNaN(Date.parse(v))));
 }
 
 /**
