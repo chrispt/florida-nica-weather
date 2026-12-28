@@ -30,7 +30,10 @@ const escapeHtml = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<'
 export function issuedItems(day) {
     const issued = [...new Set(day.alertEvents || [])]
         .filter(event => NWS_ALERT_LEVELS[event])
-        .map(event => ({ kind: 'alert', level: NWS_ALERT_LEVELS[event].level, text: `NWS ${event}${day.endedAlerts?.includes(event) ? ' (expired)' : ''}` }));
+        .map(event => {
+            const ended = !!day.endedAlerts?.includes(event);
+            return { kind: 'alert', event, ended, level: NWS_ALERT_LEVELS[event].level, text: `NWS ${event}${ended ? ' (expired)' : ''}` };
+        });
     // NICA matrix: detected lightning within 10 miles is ORANGE
     if (day.liveStrike) issued.push({ kind: 'strike', level: 'ORANGE', text: STRIKE_TEXT });
     return issued;
@@ -41,9 +44,14 @@ export function dayIssued(day) {
     if (!day || !day.level) return { solid: false, lesser: [] };
     const issued = issuedItems(day);
     const rank = LEVEL_RANK[day.level];
+    const marks = issued.filter(i => LEVEL_RANK[i.level] >= rank);
+    // A solid mark stands for the day's items, but one that rests only on ended alerts must
+    // not hide an alert still in force
+    const onlyEnded = marks.length > 0 && marks.every(i => i.ended);
     return {
-        solid: issued.some(i => LEVEL_RANK[i.level] >= rank),
+        solid: marks.length > 0,
         lesser: issued.filter(i => LEVEL_RANK[i.level] < rank)
+            .map(i => (onlyEnded && !i.ended ? { ...i, show: true } : i))
     };
 }
 
@@ -62,10 +70,19 @@ export function eventIssued(risk) {
     const key = (item) => `${item.level}|${item.text}`;
     // A solid mark hides its own day's lesser items, so those must not stop another day listing them
     const shownForDay = day ? issuedItems(day).filter(i => !solid || LEVEL_RANK[i.level] >= LEVEL_RANK[day.level]) : [];
-    const listed = new Set(shownForDay.map(key));
+    const listed = new Set([...shownForDay, ...lesser.filter(i => i.show)].map(key));
+    // An undated "(expired)" would read as over while the same alert is in force on another
+    // day, so it names its day
+    lesser.forEach((item, n) => {
+        if (item.ended && risk.inForceAlerts?.includes(item.event)) lesser[n] = { ...item, text: `${day.label}, ${item.text}` };
+    });
+    // A day with no forecast is listed only when its alert set the level and has ended: then
+    // its alerts still in force must show
+    const listUnforecast = unscored && risk.overrideExpired;
     for (const other of risk.days || []) {
-        if (other === day || !other.forecastAvailable) continue;
+        if (other === day || (!other.forecastAvailable && !listUnforecast)) continue;
         for (const item of issuedItems(other)) {
+            if (!other.forecastAvailable && item.ended) continue;
             if (listed.has(key(item))) continue;
             listed.add(key(item));
             lesser.push({ ...item, day: other.label });
@@ -79,7 +96,7 @@ export function eventIssued(risk) {
  * stands for its own day's items, so then only other days' items are listed.
  */
 export function renderIssuedNotes({ solid, lesser }) {
-    const shown = solid ? lesser.filter(item => item.day) : lesser;
+    const shown = solid ? lesser.filter(item => item.day || item.show) : lesser;
     return shown.map(item => {
         const text = item.kind === 'strike' ? item.text.charAt(0).toLowerCase() + item.text.slice(1) : item.text;
         const day = item.day ? `${item.day}, ` : '';
