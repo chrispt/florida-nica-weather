@@ -1,6 +1,6 @@
 /**
  * The Day: the event weekend drawn hour by hour.
- * Hazard lanes (pen for forecast runs, solid for NWS alerts and detected lightning), day notes
+ * Hazard lanes (pen for forecast runs, solid for NWS alerts), day notes
  * for levels not tied to an hour, the sketched sky and the hour cells share one 24 column grid.
  */
 
@@ -20,7 +20,7 @@ import { hatch, penOutline, skyCell, levelSwatch, LEVEL_DENSITY } from './penMar
 import { buildDayLanes } from '../utils/dayLanes.js';
 
 const HOUR_MS = 60 * 60 * 1000;
-const KEY_TEXT = 'Pen strokes: forecast or dashboard estimate. Solid: an NWS alert in event hours or detected lightning at or above the level shown.';
+const KEY_TEXT = 'Pen strokes: forecast or dashboard estimate. Solid: an NWS alert in event hours at or above the level shown. This page does not detect lightning.';
 
 const escapeHtml = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 

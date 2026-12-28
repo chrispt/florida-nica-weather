@@ -3,12 +3,9 @@
  */
 
 import { RACES, CONFERENCE_LABELS } from '../config/raceSchedule.js';
-import { formatRaceDates, formatForecastOpenDate, formatHour12, isRaceDayForRace, getRaceStatus, EVENT_TIMEZONE } from '../utils/dateUtils.js';
+import { formatRaceDates, formatForecastOpenDate, formatHour12, getRaceStatus, EVENT_TIMEZONE } from '../utils/dateUtils.js';
 import { describeDayHazard } from '../config/riskAssessment.js';
-import {
-    isDataDue, expiredNote, alertsFailingSince, isAwaitingClear, AWAITING_TEXT,
-    forecastLevelLine, strikeHeadline
-} from './loadStatus.js';
+import { isDataDue, expiredNote, alertsFailingSince } from './loadStatus.js';
 import store from '../state/store.js';
 
 /** A blank line, then one line per event day. */
@@ -24,12 +21,10 @@ function dayLines(riskData) {
 /**
  * Generate plain-text status for pasting into a group text.
  * @param {Array} alerts - NWS alerts already filtered to event hours
- * @param {{alertsLoaded?: boolean, alertsSince?: string|null, liveStrike?: boolean,
- *   awaiting?: boolean, loadFinished?: boolean, strikeForecast?: string|null}} [status]
+ * @param {{alertsLoaded?: boolean, alertsSince?: string|null, loadFinished?: boolean}} [status]
  */
 export function generateStatusText(race, riskData, weatherData, alerts = [],
-    { alertsLoaded = true, alertsSince = null, liveStrike = false, awaiting = false, loadFinished = true,
-        strikeForecast = null } = {}) {
+    { alertsLoaded = true, alertsSince = null, loadFinished = true } = {}) {
     const typeLabel = race.eventType === 'race' ? 'Race' : 'Adventure Day';
     const lines = [];
     lines.push('Florida NICA Weather Status');
@@ -41,13 +36,7 @@ export function generateStatusText(race, riskData, weatherData, alerts = [],
         lines.push(`Event hours ${formatHour12(race.raceHours.start)} to ${formatHour12(race.raceHours.end)} (tentative)`);
     }
     lines.push('');
-
-    // The live feed goes above the forecast level, so neither line reads as an afterthought.
-    // A day with no forecast hours cannot carry a strike, so say it unless a day line does.
-    const unscoredStrike = liveStrike && !riskData?.days?.some(d => d.forecastAvailable && d.liveStrike);
-    if (unscoredStrike) lines.push('ORANGE: lightning detected within 10 miles (live feed)');
-    // NICA lightning wait is over but the league has not decided: never an all clear
-    if (awaiting) lines.push(AWAITING_TEXT);
+    lines.push('Lightning: live detection is not working. Do not rely on this dashboard for lightning. Use a trusted lightning detection app.');
 
     if (getRaceStatus(race) === 'past' && (!riskData || riskData.forecastAvailable === false)) {
         lines.push('Event has passed. No weather loaded.');
@@ -55,17 +44,12 @@ export function generateStatusText(race, riskData, weatherData, alerts = [],
         lines.push(loadFinished
             ? 'Risk: STATUS UNKNOWN. Weather did not load. Use another weather source.'
             : 'Risk: status not known yet, weather is still loading.');
-    } else if (unscoredStrike && strikeForecast) {
-        lines.push(strikeForecast);
-        lines.push(...dayLines(riskData));
     } else if (riskData.forecastAvailable === false && riskData.nwsOverride) {
         lines.push(`Overall: ${riskData.level} (NWS ${riskData.nwsOverrideEvent}). No forecast score yet.`);
     } else if (riskData.forecastAvailable === false) {
         lines.push(`Risk: not yet available (hourly forecast opens ${formatForecastOpenDate(race)})`);
     } else {
-        // Beside an unscored strike the level is only the forecast for the scored day
-        const label = unscoredStrike ? forecastLevelLine(riskData) : `Overall: ${riskData.level}`;
-        lines.push(`${label} (${riskData.overall}/100)`);
+        lines.push(`Overall: ${riskData.level} (${riskData.overall}/100)`);
         lines.push(riskData.summary);
         lines.push(...dayLines(riskData));
 
@@ -167,13 +151,10 @@ export function renderShareButton(container, race, riskData, weatherData, alerts
 
     newBtn.addEventListener('click', async (e) => {
         e.stopPropagation();
-        // Read at click time: a strike can arrive after the button was drawn
+        // Read at click time: alert status can change after the button was drawn
         const text = generateStatusText(race, riskData, weatherData, alerts, {
             alertsLoaded: !!store.get('alertsData')[race.id],
             alertsSince: alertsFailingSince(race, store.get('alertsData')),
-            awaiting: isAwaitingClear(race, store.get('lightningStrikes')),
-            strikeForecast: strikeHeadline(race, riskData, store.get('lightningStrikes')),
-            liveStrike: isRaceDayForRace(race) && store.get('lightningStrikes')[race.id]?.dangerCount > 0,
             loadFinished: !!store.get('loadFinished')
         });
 

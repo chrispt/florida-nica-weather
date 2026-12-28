@@ -26,7 +26,7 @@ export function renderRaceSelector(container, onSelect) {
         const prefix = race.eventType === 'race' ? `#${race.raceNumber}` : 'AD';
         const note = [
             unscoredStrikeItems(race, risk, strikes).length ? 'lightning within 10 miles' : '',
-            lightningNote(race, activeId, strikes)
+            lightningNote(race, strikes)
         ].filter(Boolean).join(' · ');
         // The note leads: a closed selector on a phone cuts off the end of the line
         const lead = note ? `${note.charAt(0).toUpperCase()}${note.slice(1)} · ` : '';

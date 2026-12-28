@@ -174,7 +174,7 @@ export function renderRiskBanner(container, risk, race,
             ${confidence ? `<div class="confidence-tag confidence-tag--${confidence.level}">Forecast: ${confidence.label}${confidence.days > 0 ? ` (${confidence.days}-day)` : ''}</div>` : ''}
             <div class="risk-banner__details" id="risk-details">
                 <div class="risk-banner__factors">
-                    ${renderFactor('Lightning', lightning, renderLightningBullets(lightningDetails), lightningDetails?.nicaAction)}
+                    ${renderFactor('Lightning (forecast only)', lightning, renderLightningBullets(lightningDetails), lightningDetails?.nicaAction)}
                     ${renderFactor('Heat', heat || 0, renderHeatBullets(heatDetails), heatDetails?.nicaAction)}
                     ${renderFactor('Wind', wind, renderWindBullets(windDetails), windDetails?.nicaAction)}
                     ${renderFactor('Heavy Rain', heavyRain || 0, renderHeavyRainBullets(heavyRainDetails), heavyRainDetails?.nicaAction)}
@@ -291,19 +291,12 @@ function renderFactor(label, score, bullets, nicaAction) {
 function renderLightningBullets(details) {
     if (!details) return '';
     const items = [];
-    if (details.realTimeStrikes > 0) {
-        items.push(`<strong style="color:var(--risk-red)">LIVE: ${details.realTimeStrikes} strike${details.realTimeStrikes !== 1 ? 's' : ''} within 10 miles</strong>`);
-        if (details.closestStrikeMiles != null) {
-            items.push(`Closest strike: ${details.closestStrikeMiles} mi`);
-        }
-        items.push(`<span style="color:var(--color-text-muted);font-size:0.7em">Beta: verify with official sources</span>`);
-    }
     if (details.thunderstormHours > 0) {
         items.push(`${details.thunderstormHours} thunderstorm hour${details.thunderstormHours !== 1 ? 's' : ''} forecast`);
         if (details.prolonged) {
             items.push(`${details.thunderstormRun} consecutive thunderstorm hours: treated as "prolonged" (RED). The 3-hour rule is a dashboard estimate`);
         } else {
-            items.push('Forecast alone reaches YELLOW at most. ORANGE needs detected lightning or an NWS warning');
+            items.push('Forecast alone reaches YELLOW at most. This page cannot detect lightning, so ORANGE here comes only from an NWS alert');
         }
     }
     if (details.maxPrecipProb > 0) {

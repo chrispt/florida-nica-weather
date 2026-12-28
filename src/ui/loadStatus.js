@@ -96,20 +96,9 @@ export function isAwaitingClear(race, strikes, now = new Date()) {
     return getAllClearState(lastStrike, now).kind === 'awaiting';
 }
 
-/**
- * Only the selected event has a lightning feed, so an event happening today that is not
- * selected is not being watched. Decided from the selection, not from the socket.
- */
-export function isUnmonitored(race, selectedId, now = new Date()) {
-    return getRaceStatus(race, now) === 'active' && race.id !== selectedId;
-}
-
 /** Short lightning note for the event list and selector, "" when there is nothing to say. */
-export function lightningNote(race, selectedId, strikes, now = new Date()) {
-    return [
-        isUnmonitored(race, selectedId, now) ? 'lightning not monitored' : '',
-        isAwaitingClear(race, strikes, now) ? AWAITING_TEXT.toLowerCase() : ''
-    ].filter(Boolean).join(' · ');
+export function lightningNote(race, strikes, now = new Date()) {
+    return isAwaitingClear(race, strikes, now) ? AWAITING_TEXT.toLowerCase() : '';
 }
 
 /**

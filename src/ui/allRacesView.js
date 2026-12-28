@@ -110,7 +110,7 @@ export function renderAllRaces(container, onRaceClick) {
         if (unknown) statusText += ' · weather not loaded: status unknown';
         const alertsNote = alertsProblem(race, alertsData, weatherData, loadFinished);
         if (alertsNote) statusText += ` · ${alertsNote}`;
-        const lightning = lightningNote(race, activeId, strikes);
+        const lightning = lightningNote(race, strikes);
         if (lightning) statusText += ` · ${lightning}`;
         if (strikeForecast) statusText += ` · ${strikeForecast}`;
 
