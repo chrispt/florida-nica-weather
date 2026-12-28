@@ -16,6 +16,12 @@
 </head>
 <body>
     <div class="app" id="app">
+        <!-- Static on purpose: shows while loading, on errors and if the script fails. Not dismissible. -->
+        <div class="lightning-notice" role="region" aria-label="Lightning warning">
+            <strong class="lightning-notice__title">Live lightning detection is not working.</strong>
+            <span>Do not rely on this page for lightning. Use a trusted lightning detection app.</span>
+        </div>
+
         <!-- Masthead -->
         <header class="header" id="main-header">
             <h1 class="header__title">Florida NICA race weather</h1>
@@ -57,9 +63,6 @@
         <!-- NWS Alerts -->
         <div id="nws-alerts"></div>
 
-        <!-- Real-time lightning monitor -->
-        <div id="lightning-monitor"></div>
-
         <!-- The Day: hour by hour -->
         <div id="hourly-timeline"></div>
 
@@ -76,7 +79,7 @@
                 <ul class="policy-section__list">
                     <li><strong>Sources:</strong> NICA Weather Reference &amp; Assessment Matrix and fact sheets, NICA Inclement Weather Training, and the Florida Weather and Refund Policy (floridamtb.org/weather-and-refund-policy). Anything not from those sources is labeled a dashboard estimate below.</li>
                     <li><strong>4 levels (per hazard):</strong> GREEN (normal), YELLOW (heads-up, communicate with your team), ORANGE (trails evacuated, activity paused or modified), RED (activity canceled or delayed at the discretion of leadership).</li>
-                    <li><strong>Lightning:</strong> Lightning detected within 10 miles is ORANGE: trails evacuated, attendees seek shelter, 30-minute wait after the last strike, and each new strike resets the clock. Florida: racing may continue once the league director and core staff have conferred. National measures from the venue, Florida from the Pit area.</li>
+                    <li><strong>Lightning:</strong> This dashboard does not detect lightning. Use a trusted lightning detection app. Lightning detected within 10 miles is ORANGE: trails evacuated, attendees seek shelter, 30-minute wait after the last strike, and each new strike resets the clock. Florida: racing may continue once the league director and core staff have conferred. National measures from the venue, Florida from the Pit area.</li>
                     <li><strong>Heat (Heat Index):</strong> GREEN &lt;95&deg;F, YELLOW 95 to 100&deg;F (max 2 hrs), ORANGE 100 to 105&deg;F (max 1 hr, or races modified to 50% of planned distance), RED &gt;105&deg;F (delay until it drops below 105&deg;F, cancel if it is expected to stay above 105&deg;F for the whole activity).</li>
                     <li><strong>Wind:</strong> YELLOW at 25 mph, RED above 35 mph (activity canceled). ORANGE: temporary high winds, activity paused and restarted when winds diminish, trails evacuated. NICA does not say sustained or gust.</li>
                     <li><strong>Heavy Rain:</strong> YELLOW from 0.01 in/hr, ORANGE 0.20 to 0.40 in/hr (trails evacuated), RED above 0.40 in/hr.</li>

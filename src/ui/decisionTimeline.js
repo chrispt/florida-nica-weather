@@ -22,7 +22,7 @@ const MILESTONES = [
     { hoursBeforeRace: 48, label: '48hr Check-in', action: 'Suggested: share the outlook with teams. NICA training advises aiming for 48 hours notice to teams and families if an event weekend is cancelled.' },
     { hoursBeforeRace: 24, label: '24hr Check-in', action: 'Suggested: update teams and volunteers. Florida says the call often cannot be made until race day.' },
     { hoursBeforeRace: 2.5, label: 'Morning-of', action: 'Suggested: final conditions check with event staff. Florida announces changes on the league website, the PA system and social media.' },
-    { hoursBeforeRace: 0, label: 'Race Start', action: 'Watch lightning and NWS alerts through the event.' }
+    { hoursBeforeRace: 0, label: 'Race Start', action: 'Watch lightning with a trusted lightning detection app (this page cannot detect it) and watch NWS alerts.' }
 ];
 
 /**

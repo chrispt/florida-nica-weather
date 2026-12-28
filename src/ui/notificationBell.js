@@ -46,6 +46,7 @@ export function renderNotificationBell(container) {
                 <input type="checkbox" id="notif-enabled" ${prefs.enabled ? 'checked' : ''}>
                 <span>Enable browser notifications</span>
             </label>
+            <div class="notif-dropdown__note">No lightning strike alerts. Use a trusted lightning detection app.</div>
             <div class="notif-dropdown__section">Notify on transitions to:</div>
             <label class="notif-dropdown__check-row">
                 <input type="checkbox" data-transition="toRed" ${prefs.transitions.includes('toRed') ? 'checked' : ''}>

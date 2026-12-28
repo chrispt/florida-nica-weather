@@ -265,7 +265,7 @@ export function formatForecastOpenDate(race) {
  */
 export function getForecastConfidence(race, now = new Date()) {
     const days = daysUntilRace(race, now);
-    if (days <= 0) return { label: 'Live conditions', level: 'high', days: 0 };
+    if (days <= 0) return { label: 'Event day', level: 'high', days: 0 };
     if (days <= 3) return { label: 'High confidence', level: 'high', days };
     if (days <= 7) return { label: 'Moderate confidence', level: 'medium', days };
     if (days <= 14) return { label: 'Low confidence', level: 'low', days };
