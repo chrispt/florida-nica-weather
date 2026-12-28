@@ -50,7 +50,6 @@ export function dayIssued(day) {
     const onlyEnded = marks.length > 0 && marks.every(i => i.ended);
     return {
         solid: marks.length > 0,
-        onlyEnded,
         lesser: issued.filter(i => LEVEL_RANK[i.level] < rank)
             .map(i => (onlyEnded && !i.ended ? { ...i, show: true } : i))
     };
@@ -66,7 +65,7 @@ export function eventIssued(risk) {
     // An alert on a day with no forecast yet raises the event level above every scored day
     const unscored = risk.nwsOverride && LEVEL_RANK[risk.level] > (LEVEL_RANK[day?.level] ?? -1);
     if (unscored) day = undefined;
-    const { solid, lesser, onlyEnded } = unscored ? { solid: true, lesser: [] } : dayIssued(day);
+    const { solid, lesser } = unscored ? { solid: true, lesser: [] } : dayIssued(day);
 
     const key = (item) => `${item.level}|${item.text}`;
     // A solid mark hides its own day's lesser items, so those must not stop another day listing them
@@ -77,28 +76,37 @@ export function eventIssued(risk) {
     lesser.forEach((item, n) => {
         if (item.ended && risk.inForceAlerts?.includes(item.event)) lesser[n] = { ...item, text: `${day.label}, ${item.text}` };
     });
-    // A day with no forecast is listed only when the level mark rests on ended alerts, its own
-    // or a scored day's: then its alerts still in force must show
-    const listUnforecast = unscored ? risk.overrideExpired : onlyEnded;
+    // A day with no forecast lists its alerts still in force, whatever the level mark rests on
     for (const other of risk.days || []) {
-        if (other === day || (!other.forecastAvailable && !listUnforecast)) continue;
+        if (other === day) continue;
         for (const item of issuedItems(other)) {
             if (!other.forecastAvailable && item.ended) continue;
             // A day with no forecast never stands in for another day, nor another day for it
             if (other.forecastAvailable && listed.has(key(item))) continue;
             if (other.forecastAvailable) listed.add(key(item));
-            lesser.push({ ...item, day: other.label });
+            // The alert that a day with no forecast set the level with is named by the level text
+            const named = unscored && !risk.overrideExpired && !other.forecastAvailable
+                && item.event === risk.nwsOverrideEvent;
+            lesser.push({ ...item, day: other.label, named });
         }
     }
+    // One alert listed for two days names both
+    lesser.forEach((item, n) => {
+        if (!item.day && !item.ended && item.event && lesser.some(o => o.day && o.event === item.event)) {
+            lesser[n] = { ...item, text: `${day.label}, ${item.text}` };
+        }
+    });
     return { solid, lesser };
 }
 
 /**
  * Issued items listed beside a level, each with a small solid swatch. A solid mark already
- * stands for its own day's items, so then only other days' items are listed.
+ * stands for its own day's items, so then only other days' items are listed. `showNamed` is
+ * for a surface with no level text, which must list the alert that text would have named.
  */
-export function renderIssuedNotes({ solid, lesser }) {
-    const shown = solid ? lesser.filter(item => item.day || item.show) : lesser;
+export function renderIssuedNotes({ solid, lesser }, { showNamed = false } = {}) {
+    const shown = (solid ? lesser.filter(item => item.day || item.show) : lesser)
+        .filter(item => showNamed || !item.named);
     return shown.map(item => {
         const text = item.kind === 'strike' ? item.text.charAt(0).toLowerCase() + item.text.slice(1) : item.text;
         const day = item.day ? `${item.day}, ` : '';

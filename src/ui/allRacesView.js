@@ -127,7 +127,7 @@ export function renderAllRaces(container, onRaceClick) {
                     <span class="race-card__name">${race.name}</span>
                     <span class="race-card__venue">${race.venue}, ${race.city}</span>
                     <span class="race-card__status">${statusText}</span>
-                    ${renderIssuedNotes(issued)}
+                    ${renderIssuedNotes(issued, { showNamed: true })}
                     ${renderIssuedNotes({ solid: false, lesser: strike })}
                 </span>
                 ${conference}
