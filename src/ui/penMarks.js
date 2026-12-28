@@ -70,7 +70,7 @@ export function eventIssued(risk) {
     const key = (item) => `${item.level}|${item.text}`;
     // A solid mark hides its own day's lesser items, so those must not stop another day listing them
     const shownForDay = day ? issuedItems(day).filter(i => !solid || LEVEL_RANK[i.level] >= LEVEL_RANK[day.level]) : [];
-    const listed = new Set([...shownForDay, ...lesser.filter(i => i.show)].map(key));
+    const listed = new Set(shownForDay.map(key));
     // An undated "(expired)" would read as over while the same alert is in force on another
     // day, so it names its day
     lesser.forEach((item, n) => {
@@ -83,8 +83,9 @@ export function eventIssued(risk) {
         if (other === day || (!other.forecastAvailable && !listUnforecast)) continue;
         for (const item of issuedItems(other)) {
             if (!other.forecastAvailable && item.ended) continue;
-            if (listed.has(key(item))) continue;
-            listed.add(key(item));
+            // A day with no forecast never stands in for another day, nor another day for it
+            if (other.forecastAvailable && listed.has(key(item))) continue;
+            if (other.forecastAvailable) listed.add(key(item));
             lesser.push({ ...item, day: other.label });
         }
     }
