@@ -680,7 +680,9 @@
    absolutely positioned level field. */
 .data-stale #risk-banner > .risk-banner > *:not(.banner-live, .is-live),
 .data-stale #risk-banner > :not(.risk-banner),
-.data-stale #attention-strip,
+.data-stale #attention-strip .attention-strip--quiet,
+.data-stale #attention-strip .attention-strip__title,
+.data-stale #attention-strip .attention-item > *:not(.lightning-line),
 .data-stale .rdp__weather,
 .data-stale #hourly-timeline .day__row:not(.day__row--live):not(.day__row--bracket) {
     opacity: 0.6;
@@ -688,7 +690,9 @@
 }
 .data-very-stale #risk-banner > .risk-banner > *:not(.banner-live, .is-live),
 .data-very-stale #risk-banner > :not(.risk-banner),
-.data-very-stale #attention-strip,
+.data-very-stale #attention-strip .attention-strip--quiet,
+.data-very-stale #attention-strip .attention-strip__title,
+.data-very-stale #attention-strip .attention-item > *:not(.lightning-line),
 .data-very-stale .rdp__weather,
 .data-very-stale #hourly-timeline .day__row:not(.day__row--live):not(.day__row--bracket) {
     opacity: 0.4;

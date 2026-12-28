@@ -36,7 +36,7 @@ export function generateStatusText(race, riskData, weatherData, alerts = [],
         lines.push(`Event hours ${formatHour12(race.raceHours.start)} to ${formatHour12(race.raceHours.end)} (tentative)`);
     }
     lines.push('');
-    lines.push('Lightning: live detection is not working. Do not rely on this dashboard for lightning. Use a trusted lightning detection app.');
+    lines.push('Lightning: This page does not detect lightning. Do not rely on this dashboard for lightning. Use a trusted lightning detection app.');
 
     if (getRaceStatus(race) === 'past' && (!riskData || riskData.forecastAvailable === false)) {
         lines.push('Event has passed. No weather loaded.');
