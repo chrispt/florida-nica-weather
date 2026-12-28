@@ -4,6 +4,7 @@
 
 import { NWS_ALERT_LEVELS } from '../config/constants.js';
 import { filterAlertsForRaceWindow } from '../api/nwsAlerts.js';
+import { alertEndText } from '../utils/alertTime.js';
 
 /**
  * Render NWS alert cards
@@ -36,7 +37,7 @@ export function renderAlertsBanner(container, alertsData, race = null) {
                 </div>
                 ${outside ? '<div class="alert-card__outside">outside event hours</div>' : ''}
                 <div class="alert-card__headline">${escapeHtml(alert.headline || '')}</div>
-                ${alert.expires ? `<div class="alert-card__expires">Until: ${formatAlertTime(alert.expires)}</div>` : ''}
+                <div class="alert-card__expires">${endLine(alert)}</div>
                 <div class="alert-card__description hidden">${escapeHtml(alert.description || '').replace(/\n/g, '<br>')}</div>
                 ${alert.instruction ? `<div class="alert-card__instruction hidden">${escapeHtml(alert.instruction).replace(/\n/g, '<br>')}</div>` : ''}
                 <button type="button" class="alert-card__toggle">Show details</button>
@@ -68,12 +69,11 @@ function getSeverityClass(alert) {
     return 'advisory';
 }
 
-function formatAlertTime(date) {
-    if (!(date instanceof Date)) date = new Date(date);
-    return date.toLocaleString('en-US', {
-        weekday: 'short', month: 'short', day: 'numeric',
-        hour: 'numeric', minute: '2-digit', hour12: true
-    });
+/** "Until: Sat 2:00 PM ET", "Expired: ...", or why the end time cannot be given. */
+function endLine(alert) {
+    const text = alertEndText(alert);
+    const line = text.replace(/^(until|expired) /, '$1: ');
+    return line.charAt(0).toUpperCase() + line.slice(1);
 }
 
 function escapeHtml(str) {

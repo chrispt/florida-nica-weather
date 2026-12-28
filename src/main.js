@@ -41,6 +41,7 @@ import {
     areAlertsUnknown, unknownStatus, alertsFailingSince, alertsProblem, isAwaitingClear, unscoredStrikeItems,
     strikeHeadline, lightningLine
 } from './ui/loadStatus.js';
+import { hasAlertEnded } from './utils/alertTime.js';
 
 // DOM containers
 const heroContainer = document.getElementById('hero');
@@ -67,6 +68,8 @@ let refreshTimer = null;
 let drawnDate = null;
 let lastFetchTicker = null;
 let lastStaleBannerHtml = '';
+// When the ticker last ran, to catch an alert ending in between
+let lastTickAt = new Date();
 // Last computed climate departure per race. Kept so a failed climate fetch does not change
 // the trail score, and saved in the snapshot.
 const climateByRace = {};
@@ -128,6 +131,7 @@ function loadNotes(race) {
     const strikes = store.get('lightningStrikes');
     return {
         noData,
+        eventAlerts: eventAlertsFor(race),
         // With no weather the issued notes already list a live strike
         strike: noData ? [] : unscoredStrikeItems(race, risk, strikes),
         strikeForecast: noData ? null : strikeHeadline(race, risk, strikes),
@@ -138,6 +142,12 @@ function loadNotes(race) {
         alertsSince: alertsFailingSince(race, alertsData),
         alertsProblem: alertsProblem(race, alertsData, weatherData, loadFinished)
     };
+}
+
+/** True when any loaded alert reached its end after `since`. */
+function alertEndedSince(since, now) {
+    return Object.values(store.get('alertsData'))
+        .some(data => data.alerts.some(a => hasAlertEnded(a, now) && a.expires > since));
 }
 
 /**
@@ -654,14 +664,25 @@ function updateLastFetchDisplay() {
         }
         updateStaleness();
         syncRaceDayPanel();
+        // An alert can end between refreshes, above all when updates are failing
+        const now = new Date();
+        const newlyEnded = alertEndedSince(lastTickAt, now);
+        lastTickAt = now;
         // A new day changes which events are today: redraw what carries the lightning line
         if (drawnDate !== getLocalDateStr()) {
             const firstRun = !drawnDate;
             drawnDate = getLocalDateStr();
-            if (!firstRun) {
+            // An alert ending redraws all of this and more below
+            if (!firstRun && !newlyEnded) {
                 renderActiveRace();
                 drawAttentionStrip();
             }
+        }
+        if (newlyEnded) {
+            renderActiveRace();
+            renderAllRaces(allRacesContainer, handleRaceClick);
+            redrawSelector();
+            drawAttentionStrip();
         }
     };
     render();

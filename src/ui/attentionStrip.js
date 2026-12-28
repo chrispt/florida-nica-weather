@@ -8,6 +8,7 @@
 import { RACES, CONFERENCE_LABELS } from '../config/raceSchedule.js';
 import { getRaceStatus, formatRaceDates } from '../utils/dateUtils.js';
 import { filterAlertsForRaceWindow } from '../api/nwsAlerts.js';
+import { currentRisk } from '../utils/alertTime.js';
 import { describeDayHazard } from '../config/riskAssessment.js';
 import store from '../state/store.js';
 import { levelSwatch, eventIssued, renderIssuedNotes, hazardDay } from './penMarks.js';
@@ -53,7 +54,10 @@ export function getAttentionItems(riskData, alertsData, now = new Date(),
             items.push({ ...unknownItem(race, alertsData, strikes, now), alertsNote, ...lightning });
             continue;
         }
-        const risk = riskData[race.id];
+        const alerts = alertsData[race.id]
+            ? filterAlertsForRaceWindow(alertsData[race.id].alerts, race)
+            : [];
+        const risk = currentRisk(riskData[race.id], race, alerts, now);
         if (!risk) {
             // During the first load there is no risk yet, but a strike is already known
             const strike = unscoredStrikeItems(race, null, strikes, now);
@@ -70,9 +74,6 @@ export function getAttentionItems(riskData, alertsData, now = new Date(),
         // An NWS alert in event hours sets a level before there is any forecast to score
         const hasLevel = hasScore || !!risk.nwsOverride;
         const level = hasLevel ? risk.level : 'GREEN';
-        const alerts = alertsData[race.id]
-            ? filterAlertsForRaceWindow(alertsData[race.id].alerts, race)
-            : [];
         const strike = unscoredStrikeItems(race, risk, strikes, now);
         if ((LEVEL_RANK[level] || 0) === 0 && alerts.length === 0 && !alertsNote && !today
             && strike.length === 0) continue;
@@ -81,22 +82,27 @@ export function getAttentionItems(riskData, alertsData, now = new Date(),
         // An alert on a day with no forecast set the level, so no scored day is named
         // (the same test as eventIssued)
         const unscored = !!risk.nwsOverride && LEVEL_RANK[level] > (LEVEL_RANK[worstDay?.level] || 0);
-        const driver = unscored ? `NWS ${risk.nwsOverrideEvent}`
+        // The level-setting day's alert ended and one at that level on another day is in force:
+        // name that one, with no day label
+        const onOtherDay = !unscored && !!worstDay?.overrideExpired && !risk.overrideExpired;
+        const named = unscored || onOtherDay ? `NWS ${risk.nwsOverrideEvent}`
             : worstDay ? describeDayHazard(hazardDay(worstDay)) : '';
+        const driver = risk.overrideExpired && named === `NWS ${risk.nwsOverrideEvent}` ? `${named} (expired)` : named;
         const issued = hasLevel ? eventIssued(risk) : { solid: false, lesser: [] };
+        const listed = alerts.find(a => !expiredNote(a, now)) || alerts[0];
         items.push({
             race, level,
             // A strike with no scored day sorts as ORANGE without changing the scored level
             rank: Math.max(LEVEL_RANK[level] || 0, strike.length ? LEVEL_RANK.ORANGE : 0),
             // A day label names the day that sets the level, so a row with no level has none
-            dayLabel: LEVEL_RANK[level] && !unscored && worstDay && race.dates.start !== race.dates.end ? worstDay.label : '',
+            dayLabel: LEVEL_RANK[level] && !unscored && !onOtherDay && worstDay && race.dates.start !== race.dates.end ? worstDay.label : '',
             driver,
             // A solid mark hides lesser items, so the strike is listed on an unsolid copy
             issued: strike.length
                 ? { solid: false, lesser: [...issued.lesser.filter(i => !issued.solid || i.day), ...strike] }
                 : issued,
             levelSolid: issued.solid,
-            alertEvent: alerts.length > 0 ? `${alerts[0].event}${expiredNote(alerts[0], now)}` : null,
+            alertEvent: listed ? `${listed.event}${expiredNote(listed, now)}` : null,
             alertsNote,
             ...lightning
         });

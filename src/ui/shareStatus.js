@@ -5,7 +5,8 @@
 import { RACES, CONFERENCE_LABELS } from '../config/raceSchedule.js';
 import { formatRaceDates, formatForecastOpenDate, formatHour12, getRaceStatus, EVENT_TIMEZONE } from '../utils/dateUtils.js';
 import { describeDayHazard } from '../config/riskAssessment.js';
-import { isDataDue, expiredNote, alertsFailingSince } from './loadStatus.js';
+import { isDataDue, alertsFailingSince } from './loadStatus.js';
+import { currentRisk, alertEndText } from '../utils/alertTime.js';
 import store from '../state/store.js';
 
 /** A blank line, then one line per event day. */
@@ -25,6 +26,9 @@ function dayLines(riskData) {
  */
 export function generateStatusText(race, riskData, weatherData, alerts = [],
     { alertsLoaded = true, alertsSince = null, loadFinished = true } = {}) {
+    // The alert that set the level may have ended since it was scored
+    riskData = currentRisk(riskData, race, alerts);
+    const expired = riskData?.overrideExpired ? ' (expired)' : '';
     const typeLabel = race.eventType === 'race' ? 'Race' : 'Adventure Day';
     const lines = [];
     lines.push('Florida NICA Weather Status');
@@ -45,11 +49,11 @@ export function generateStatusText(race, riskData, weatherData, alerts = [],
             ? 'Risk: STATUS UNKNOWN. Weather did not load. Use another weather source.'
             : 'Risk: status not known yet, weather is still loading.');
     } else if (riskData.forecastAvailable === false && riskData.nwsOverride) {
-        lines.push(`Overall: ${riskData.level} (NWS ${riskData.nwsOverrideEvent}). No forecast score yet.`);
+        lines.push(`Overall: ${riskData.level} (NWS ${riskData.nwsOverrideEvent})${expired}. No forecast score yet.`);
     } else if (riskData.forecastAvailable === false) {
         lines.push(`Risk: not yet available (hourly forecast opens ${formatForecastOpenDate(race)})`);
     } else {
-        lines.push(`Overall: ${riskData.level} (${riskData.overall}/100)`);
+        lines.push(`Overall: ${riskData.level} (${riskData.overall}/100)${expired ? `, NWS ${riskData.nwsOverrideEvent}${expired}` : ''}`);
         lines.push(riskData.summary);
         lines.push(...dayLines(riskData));
 
@@ -82,10 +86,7 @@ export function generateStatusText(race, riskData, weatherData, alerts = [],
         lines.push('');
         lines.push('NWS alerts during event hours:');
         for (const a of alerts) {
-            const until = expiredNote(a) || (a.expires
-                ? ` until ${a.expires.toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit', hour12: true, timeZone: EVENT_TIMEZONE })}`
-                : '');
-            lines.push(`  ${a.event}${until}`);
+            lines.push(`  ${a.event}, ${alertEndText(a)}`);
         }
     }
 

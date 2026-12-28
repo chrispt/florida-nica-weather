@@ -654,7 +654,7 @@ function assessEventDay(weatherData, race, date, climateDeparture, aqiData, stri
 export function describeDayHazard(day) {
     if (!day || !day.forecastAvailable || day.level === 'GREEN') return '';
     if (day.liveStrike) return 'live lightning within 10 miles';
-    if (day.nwsOverride && day.nwsOverrideEvent) return `NWS ${day.nwsOverrideEvent}`;
+    if (day.nwsOverride && day.nwsOverrideEvent) return `NWS ${day.nwsOverrideEvent}${day.overrideExpired ? ' (expired)' : ''}`;
     if (!day.driver) return '';
     const label = FACTOR_LABELS[day.driver];
     const w = day.hazardWindows.find(x => x.factor === day.driver);

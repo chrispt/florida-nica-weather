@@ -15,6 +15,7 @@ import {
     getEventDates, getEventDayWindow
 } from '../utils/dateUtils.js';
 import { formatClock } from '../utils/raceDayLogic.js';
+import { hasAlertEnded } from '../utils/alertTime.js';
 import { renderInfoButton, setupInfoButtons } from './infoButton.js';
 import { hatch, penOutline, skyCell, levelSwatch, LEVEL_DENSITY } from './penMarks.js';
 import { buildDayLanes } from '../utils/dayLanes.js';
@@ -277,11 +278,13 @@ function renderLanes(date, weatherData, race, riskData, eventAlerts, options) {
         // does not set the day's level, so it is drawn without a level colour
         const outside = !eventWindow || (onset > eventWindow.end || expires < eventWindow.start);
         const level = outside ? null : NWS_ALERT_LEVELS[alert.event]?.level || null;
-        const times = `${formatAlertHour(from)} to ${formatAlertHour(to)}`;
+        // With no hazard end, `expires` is the message expiry and is not shown as an end
+        const times = alert.endGiven ? `${formatAlertHour(from)} to ${formatAlertHour(to)}`
+            : `from ${formatAlertHour(from)}, end time not given`;
         rows.push(renderBar({
             runs: [{ from: firstCol, to: lastCol }],
             level,
-            label: `NWS ${alert.event}${level ? ` ${level}` : ''} ${times}${outside ? ', outside event hours' : ''}`,
+            label: `NWS ${alert.event}${level ? ` ${level}` : ''} ${times}${outside ? ', outside event hours' : ''}${hasAlertEnded(alert) ? ', expired' : ''}`,
             solid: true,
             eventStart: race.raceHours.start
         }));

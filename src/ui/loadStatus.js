@@ -4,9 +4,10 @@
  * so none of them reads quieter than another.
  */
 
-import { getRaceStatus, getForecastOpenDate, getLocalDateStr, getWallDateStr, EVENT_TIMEZONE } from '../utils/dateUtils.js';
+import { getRaceStatus, getForecastOpenDate, getLocalDateStr, getWallDateStr } from '../utils/dateUtils.js';
 import { filterAlertsForRaceWindow } from '../api/nwsAlerts.js';
 import { NWS_ALERT_LEVELS } from '../config/constants.js';
+import { hasAlertEnded, formatAlertWhen } from '../utils/alertTime.js';
 import { issuedItems } from './penMarks.js';
 import { getAllClearState } from '../utils/raceDayLogic.js';
 
@@ -28,10 +29,9 @@ export function areAlertsUnknown(race, alertsData, weatherData, loadFinished, no
     return settled && !alertsData?.[race.id] && isDataDue(race, now);
 }
 
-/** " (expired Sat 2:00 PM)" for a kept alert whose expiry has passed, else "". */
+/** " (expired Sat 2:00 PM ET)" for a kept alert that has clearly ended, else "". */
 export function expiredNote(alert, now = new Date()) {
-    if (!alert.expires || alert.expires > now) return '';
-    return ` (expired ${formatWhen(alert.expires)})`;
+    return hasAlertEnded(alert, now) ? ` (expired ${formatAlertWhen(alert.expires, now)})` : '';
 }
 
 /**
@@ -54,15 +54,9 @@ export function unknownStatus(race, alertsData, strikes, now = new Date()) {
         const mapped = NWS_ALERT_LEVELS[a.event];
         if (note && mapped) items.push({ kind: 'alert', level: mapped.level, text: `NWS ${a.event}${note}` });
     }
-    const unmapped = alerts.find(a => !NWS_ALERT_LEVELS[a.event]) || null;
+    const isUnmapped = a => !NWS_ALERT_LEVELS[a.event];
+    const unmapped = current.find(isUnmapped) || alerts.find(isUnmapped) || null;
     return { level, items, unmapped };
-}
-
-/** "Sat 1:00 PM" in the event timezone. */
-function formatWhen(date) {
-    return date.toLocaleString('en-US', {
-        weekday: 'short', hour: 'numeric', minute: '2-digit', hour12: true, timeZone: EVENT_TIMEZONE
-    });
 }
 
 /**
@@ -72,7 +66,7 @@ function formatWhen(date) {
  */
 export function alertsFailingSince(race, alertsData, now = new Date()) {
     const data = alertsData?.[race.id];
-    return data?.updateFailed && isDataDue(race, now) ? formatWhen(data.fetchedAt) : null;
+    return data?.updateFailed && isDataDue(race, now) ? formatAlertWhen(data.fetchedAt, now) : null;
 }
 
 /** One line on the state of an event's alerts, "" when they are loaded and up to date. */

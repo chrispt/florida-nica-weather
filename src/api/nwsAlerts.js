@@ -38,7 +38,7 @@ export async function fetchNWSAlerts(lat, lon) {
             console.warn('NWS Alerts API reply was not readable');
             return { alerts: [], fetchedAt: new Date(), failed: true };
         }
-        const alerts = data.features.map(transformAlert);
+        const alerts = dropReplaced(data.features).map(transformAlert);
 
         return { alerts, fetchedAt: new Date() };
     } catch (error) {
@@ -56,6 +56,50 @@ function isReadableAlert(feature) {
     if (typeof p?.event !== 'string' || !p.event.trim()) return false;
     return [p.onset, p.expires, p.ends].every(v =>
         v == null || v === '' || (typeof v === 'string' && NWS_DATE_TIME.test(v) && !Number.isNaN(Date.parse(v))));
+}
+
+/** The VTEC codes of an entry as {action, key}, or [] when any is missing or unreadable. */
+function readVtec(p) {
+    const codes = p.parameters?.VTEC;
+    if (!Array.isArray(codes)) return [];
+    // /k.aaa.cccc.pp.s.####.start-end/ : action, then the office, hazard and event number
+    const parsed = codes.map(c => typeof c === 'string'
+        && c.match(/^\/[OTEX]\.([A-Z]{3})\.([A-Z]{4}\.[A-Z]{2}\.[A-Z]\.\d{4})\./));
+    return parsed.every(Boolean) ? parsed.map(([, action, key]) => ({ action, key })) : [];
+}
+
+function isExpiry(p) {
+    const vtec = readVtec(p);
+    return vtec.length > 0 && vtec.every(v => v.action === 'EXP');
+}
+
+/**
+ * Leave out entries NWS has clearly replaced, which would otherwise hold their level until
+ * their old end time. Anything less than clear is kept: a warning in force must never be lost.
+ * - urgency "Past" and every VTEC action cancelled (CAN) or upgraded/replaced (UPG). Not
+ *   EXP ("will expire"), which can arrive before the hazard has ended.
+ * - listed in the references of a newer update in this reply, for the same event name and
+ *   VTEC event, that did not lose the end time.
+ */
+function dropReplaced(features) {
+    const all = features.map(f => f.properties);
+    const supersedes = (next, old) => {
+        const oldKeys = readVtec(old).map(v => v.key);
+        const nextKeys = readVtec(next).map(v => v.key);
+        return next.messageType === 'Update'
+            && Array.isArray(next.references)
+            && next.references.some(r => r?.identifier && r.identifier === old.id)
+            && next.event.trim() === old.event.trim()
+            && Date.parse(next.sent) > Date.parse(old.sent)
+            && oldKeys.length > 0 && oldKeys.every(k => nextKeys.includes(k))
+            && Boolean(next.ends || !old.ends);
+    };
+    return features.filter(({ properties: p }) => {
+        const vtec = readVtec(p);
+        const withdrawn = p.urgency === 'Past' && vtec.length > 0
+            && vtec.every(v => v.action === 'CAN' || v.action === 'UPG');
+        return !withdrawn && !all.some(next => supersedes(next, p));
+    });
 }
 
 /**
@@ -77,6 +121,10 @@ function transformAlert(feature) {
         instruction: p.instruction,
         onset: p.onset ? new Date(p.onset) : null,
         expires: end ? new Date(end) : null,
+        // False when `expires` above is only the message expiry, so the hazard end is unknown
+        endGiven: Boolean(p.ends),
+        // Every VTEC action is EXP: the message announces the end rather than a new period
+        expiring: isExpiry(p),
         senderName: p.senderName
     };
 }

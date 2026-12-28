@@ -20,6 +20,7 @@ import {
     hatch, levelSwatch, dayIssued, eventIssued, renderIssuedNotes, hazardDay, LEVEL_DENSITY
 } from './penMarks.js';
 import { AWAITING_TEXT, lightningLine } from './loadStatus.js';
+import { currentRisk } from '../utils/alertTime.js';
 
 const escapeHtml = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -33,7 +34,7 @@ export function isAwaitingForecast(risk) {
 
 export function renderRiskBanner(container, risk, race,
     { noData = false, weatherData = null, issued: unknownIssued = null, alertsMissing = false,
-        alertsSince = null, awaiting = false, strike = [], strikeForecast = null } = {}) {
+        alertsSince = null, awaiting = false, strike = [], strikeForecast = null, eventAlerts = [] } = {}) {
     const alertsNote = alertsMissing
         ? '<div class="risk-hours-note">NWS alerts not loaded for this event. Check weather.gov.</div>'
         : alertsSince
@@ -113,6 +114,10 @@ export function renderRiskBanner(container, risk, race,
         return;
     }
 
+    // The alert that set the level may have ended since it was scored
+    risk = currentRisk(risk, race, eventAlerts);
+    const overrideEnded = risk.overrideExpired ? ' (expired)' : '';
+
     // An NWS alert during event hours sets a level before any hourly forecast exists. The
     // level is issued, so it is drawn solid, with no score and no factor details.
     if (risk.forecastAvailable === false) {
@@ -123,7 +128,7 @@ export function renderRiskBanner(container, risk, race,
                 <div class="risk-banner__header">
                     <span class="risk-banner__level">${risk.level} <span class="risk-banner__level-sub">weather risk</span></span>
                 </div>
-                <div class="nws-override-badge">NWS alert: ${escapeHtml(risk.nwsOverrideEvent)}</div>
+                <div class="nws-override-badge">NWS alert: ${escapeHtml(risk.nwsOverrideEvent)}${overrideEnded}</div>
                 <div class="risk-banner__summary">${escapeHtml(risk.summary)}</div>
                 <div class="risk-hours-note">No forecast score yet.${race ? ` ${forecastArrival(race)}` : ''}</div>
                 ${alertsNote}
@@ -141,7 +146,7 @@ export function renderRiskBanner(container, risk, race,
     const confidence = race ? getForecastConfidence(race) : null;
 
     const nwsOverrideBadge = nwsOverride
-        ? `<div class="nws-override-badge">NWS Override: ${nwsOverrideEvent}</div>`
+        ? `<div class="nws-override-badge">NWS Override: ${nwsOverrideEvent}${overrideEnded}</div>`
         : '';
 
     // Solid when issued or detected, pen hatching when forecast or dashboard scoring only

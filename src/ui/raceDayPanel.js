@@ -10,7 +10,8 @@
 import { NWS_ALERT_LEVELS } from '../config/constants.js';
 import { describeDayHazard } from '../config/riskAssessment.js';
 import { getLocalDateStr, formatHour12 } from '../utils/dateUtils.js';
-import { formatClock, getNextEventHours } from '../utils/raceDayLogic.js';
+import { getNextEventHours } from '../utils/raceDayLogic.js';
+import { alertEndText, currentRisk } from '../utils/alertTime.js';
 import { renderInfoButton, setupInfoButtons } from './infoButton.js';
 import { levelSwatch, hazardDay } from './penMarks.js';
 
@@ -53,12 +54,12 @@ function buildAlertsHtml(alerts, failingSince) {
         // Mapping and levels: NWS_ALERT_LEVELS (NICA matrix and fact sheets)
         const mapped = NWS_ALERT_LEVELS[a.event];
         const level = mapped ? mapped.level : null;
-        const until = a.expires ? `${a.expires > new Date() ? 'until' : 'expired'} ${formatClock(a.expires)}` : '';
+        const until = alertEndText(a);
         return `<li class="rdp-alert ${level ? `rdp-alert--${level}` : 'rdp-alert--none'}">
             ${level ? levelIcon(level) : ''}
             <span class="rdp-alert__event">${escapeHtml(a.event)}</span>
             <span class="rdp-alert__level">${level ? `NICA ${level}` : 'no NICA level mapped'}</span>
-            ${until ? `<span class="rdp-alert__until">${until}</span>` : ''}
+            <span class="rdp-alert__until">${until}</span>
         </li>`;
     }).join('');
     return `${failing}<ul class="rdp-alert-list">${rows}</ul>`;
@@ -66,7 +67,7 @@ function buildAlertsHtml(alerts, failingSince) {
 
 function buildHoursHtml(ctx, now) {
     const today = getLocalDateStr(now);
-    const day = ctx.risk?.days?.find(d => d.date === today);
+    const day = currentRisk(ctx.risk, ctx.race, ctx.alerts, now)?.days?.find(d => d.date === today);
     const hours = ctx.weatherData ? getNextEventHours(ctx.weatherData, ctx.race, now) : [];
 
     let dayLine = '';
