@@ -183,7 +183,7 @@ export function renderDecisionTimeline(container, race, riskData, weatherData,
                 <div class="decision-timeline__title section__title">Suggested check-ins (dashboard schedule, not league policy) ${renderInfoButton('decisionTimeline')}</div>
                 <div class="decision-timeline__status">
                     <span class="dt-status-badge dt-status-badge--${riskLevel}">${strikeForecast || hasLevel ? levelSwatch(riskLevel, { solid: issued.solid, seed: race.id }) : ''}${riskBadgeText}</span>
-                    ${renderIssuedNotes(issued)}
+                    ${renderIssuedNotes(issued, { showNamed: alertOnly })}
                     ${strikeForecast ? '' : renderIssuedNotes({ solid: false, lesser: strike })}
                     <span class="decision-timeline__summary">${riskSummary}${alertsProblem ? ` · ${alertsProblem}` : ''}</span>
                 </div>

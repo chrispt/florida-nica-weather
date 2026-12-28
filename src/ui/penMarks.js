@@ -102,7 +102,7 @@ export function eventIssued(risk) {
 /**
  * Issued items listed beside a level, each with a small solid swatch. A solid mark already
  * stands for its own day's items, so then only other days' items are listed. `showNamed` is
- * for a surface with no level text, which must list the alert that text would have named.
+ * for where no level text names the alert that set the level, so it must be listed here.
  */
 export function renderIssuedNotes({ solid, lesser }, { showNamed = false } = {}) {
     const shown = (solid ? lesser.filter(item => item.day || item.show) : lesser)
