@@ -20,7 +20,7 @@ import {
     hatch, levelSwatch, dayIssued, eventIssued, renderIssuedNotes, hazardDay, LEVEL_DENSITY
 } from './penMarks.js';
 import { AWAITING_TEXT, lightningLine } from './loadStatus.js';
-import { alertSummary, endedOverride } from '../utils/alertTime.js';
+import { currentRisk } from '../utils/alertTime.js';
 
 const escapeHtml = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -115,7 +115,8 @@ export function renderRiskBanner(container, risk, race,
     }
 
     // The alert that set the level may have ended since it was scored
-    const overrideEnded = endedOverride(risk, eventAlerts) ? ' (expired)' : '';
+    risk = currentRisk(risk, race, eventAlerts);
+    const overrideEnded = risk.overrideExpired ? ' (expired)' : '';
 
     // An NWS alert during event hours sets a level before any hourly forecast exists. The
     // level is issued, so it is drawn solid, with no score and no factor details.
@@ -128,7 +129,7 @@ export function renderRiskBanner(container, risk, race,
                     <span class="risk-banner__level">${risk.level} <span class="risk-banner__level-sub">weather risk</span></span>
                 </div>
                 <div class="nws-override-badge">NWS alert: ${escapeHtml(risk.nwsOverrideEvent)}${overrideEnded}</div>
-                <div class="risk-banner__summary">${escapeHtml(alertSummary(risk, eventAlerts))}</div>
+                <div class="risk-banner__summary">${escapeHtml(risk.summary)}</div>
                 <div class="risk-hours-note">No forecast score yet.${race ? ` ${forecastArrival(race)}` : ''}</div>
                 ${alertsNote}
                 ${renderDayRows(risk.days)}
@@ -137,14 +138,13 @@ export function renderRiskBanner(container, risk, race,
         return;
     }
 
-    const { level, overall, lightning, trailDamage, wind, heat, heavyRain, aqi,
+    const { level, overall, summary, lightning, trailDamage, wind, heat, heavyRain, aqi,
         lightningDetails, trailDamageDetails, windDetails, heatDetails,
         heavyRainDetails, aqiDetails,
         nwsOverride, nwsOverrideEvent, days } = risk;
 
     const confidence = race ? getForecastConfidence(race) : null;
 
-    const summary = alertSummary(risk, eventAlerts);
     const nwsOverrideBadge = nwsOverride
         ? `<div class="nws-override-badge">NWS Override: ${nwsOverrideEvent}${overrideEnded}</div>`
         : '';

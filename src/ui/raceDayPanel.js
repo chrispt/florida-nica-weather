@@ -11,7 +11,7 @@ import { NWS_ALERT_LEVELS } from '../config/constants.js';
 import { describeDayHazard } from '../config/riskAssessment.js';
 import { getLocalDateStr, formatHour12 } from '../utils/dateUtils.js';
 import { getNextEventHours } from '../utils/raceDayLogic.js';
-import { alertEndText } from '../utils/alertTime.js';
+import { alertEndText, currentRisk } from '../utils/alertTime.js';
 import { renderInfoButton, setupInfoButtons } from './infoButton.js';
 import { levelSwatch, hazardDay } from './penMarks.js';
 
@@ -67,7 +67,7 @@ function buildAlertsHtml(alerts, failingSince) {
 
 function buildHoursHtml(ctx, now) {
     const today = getLocalDateStr(now);
-    const day = ctx.risk?.days?.find(d => d.date === today);
+    const day = currentRisk(ctx.risk, ctx.race, ctx.alerts, now)?.days?.find(d => d.date === today);
     const hours = ctx.weatherData ? getNextEventHours(ctx.weatherData, ctx.race, now) : [];
 
     let dayLine = '';

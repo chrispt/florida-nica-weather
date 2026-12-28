@@ -278,7 +278,9 @@ function renderLanes(date, weatherData, race, riskData, eventAlerts, options) {
         // does not set the day's level, so it is drawn without a level colour
         const outside = !eventWindow || (onset > eventWindow.end || expires < eventWindow.start);
         const level = outside ? null : NWS_ALERT_LEVELS[alert.event]?.level || null;
-        const times = `${formatAlertHour(from)} to ${formatAlertHour(to)}`;
+        // With no hazard end, `expires` is the message expiry and is not shown as an end
+        const times = alert.endGiven ? `${formatAlertHour(from)} to ${formatAlertHour(to)}`
+            : `from ${formatAlertHour(from)}, end time not given`;
         rows.push(renderBar({
             runs: [{ from: firstCol, to: lastCol }],
             level,

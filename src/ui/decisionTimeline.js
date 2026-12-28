@@ -13,7 +13,7 @@ import { getWeatherDescription } from '../config/weatherCodes.js';
 import { renderInfoButton, setupInfoButtons } from './infoButton.js';
 import { lightningLine } from './loadStatus.js';
 import { skyGlyph, levelSwatch, eventIssued, renderIssuedNotes } from './penMarks.js';
-import { alertSummary } from '../utils/alertTime.js';
+import { currentRisk } from '../utils/alertTime.js';
 
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -166,7 +166,7 @@ export function renderDecisionTimeline(container, race, riskData, weatherData,
     const riskLevel = strikeForecast ? 'ORANGE' : hasLevel ? riskData.level : 'NONE';
     const riskBadgeText = strikeForecast || hasLevel ? riskLevel : noData ? 'NO DATA' : 'NO FORECAST';
     const riskSummary = strikeForecast ? `Lightning detected within 10 miles. ${strikeForecast}`
-        : hasForecast ? alertSummary(riskData, eventAlerts)
+        : hasForecast ? currentRisk(riskData, race, eventAlerts).summary
         : alertOnly ? 'No forecast score yet'
         : riskData ? 'No forecast yet'
         : noData ? 'Weather not loaded: status unknown' : 'Loading...';

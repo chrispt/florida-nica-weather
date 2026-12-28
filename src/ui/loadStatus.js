@@ -31,7 +31,7 @@ export function areAlertsUnknown(race, alertsData, weatherData, loadFinished, no
 
 /** " (expired Sat 2:00 PM ET)" for a kept alert that has clearly ended, else "". */
 export function expiredNote(alert, now = new Date()) {
-    return hasAlertEnded(alert, now) ? ` (expired ${formatAlertWhen(alert.expires)})` : '';
+    return hasAlertEnded(alert, now) ? ` (expired ${formatAlertWhen(alert.expires, now)})` : '';
 }
 
 /**
@@ -65,7 +65,7 @@ export function unknownStatus(race, alertsData, strikes, now = new Date()) {
  */
 export function alertsFailingSince(race, alertsData, now = new Date()) {
     const data = alertsData?.[race.id];
-    return data?.updateFailed && isDataDue(race, now) ? formatAlertWhen(data.fetchedAt) : null;
+    return data?.updateFailed && isDataDue(race, now) ? formatAlertWhen(data.fetchedAt, now) : null;
 }
 
 /** One line on the state of an event's alerts, "" when they are loaded and up to date. */

@@ -8,6 +8,7 @@
 import { RACES, CONFERENCE_LABELS } from '../config/raceSchedule.js';
 import { getRaceStatus, formatRaceDates } from '../utils/dateUtils.js';
 import { filterAlertsForRaceWindow } from '../api/nwsAlerts.js';
+import { currentRisk } from '../utils/alertTime.js';
 import { describeDayHazard } from '../config/riskAssessment.js';
 import store from '../state/store.js';
 import { levelSwatch, eventIssued, renderIssuedNotes, hazardDay } from './penMarks.js';
@@ -53,7 +54,10 @@ export function getAttentionItems(riskData, alertsData, now = new Date(),
             items.push({ ...unknownItem(race, alertsData, strikes, now), alertsNote, ...lightning });
             continue;
         }
-        const risk = riskData[race.id];
+        const alerts = alertsData[race.id]
+            ? filterAlertsForRaceWindow(alertsData[race.id].alerts, race)
+            : [];
+        const risk = currentRisk(riskData[race.id], race, alerts, now);
         if (!risk) {
             // During the first load there is no risk yet, but a strike is already known
             const strike = unscoredStrikeItems(race, null, strikes, now);
@@ -70,9 +74,6 @@ export function getAttentionItems(riskData, alertsData, now = new Date(),
         // An NWS alert in event hours sets a level before there is any forecast to score
         const hasLevel = hasScore || !!risk.nwsOverride;
         const level = hasLevel ? risk.level : 'GREEN';
-        const alerts = alertsData[race.id]
-            ? filterAlertsForRaceWindow(alertsData[race.id].alerts, race)
-            : [];
         const strike = unscoredStrikeItems(race, risk, strikes, now);
         if ((LEVEL_RANK[level] || 0) === 0 && alerts.length === 0 && !alertsNote && !today
             && strike.length === 0) continue;
@@ -81,8 +82,9 @@ export function getAttentionItems(riskData, alertsData, now = new Date(),
         // An alert on a day with no forecast set the level, so no scored day is named
         // (the same test as eventIssued)
         const unscored = !!risk.nwsOverride && LEVEL_RANK[level] > (LEVEL_RANK[worstDay?.level] || 0);
-        const driver = unscored ? `NWS ${risk.nwsOverrideEvent}`
+        const named = unscored ? `NWS ${risk.nwsOverrideEvent}`
             : worstDay ? describeDayHazard(hazardDay(worstDay)) : '';
+        const driver = risk.overrideExpired && named === `NWS ${risk.nwsOverrideEvent}` ? `${named} (expired)` : named;
         const issued = hasLevel ? eventIssued(risk) : { solid: false, lesser: [] };
         items.push({
             race, level,

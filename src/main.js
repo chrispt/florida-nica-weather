@@ -676,7 +676,8 @@ function updateLastFetchDisplay() {
                 renderActiveRace();
                 drawAttentionStrip();
             }
-        } else if (newlyEnded) {
+        }
+        if (newlyEnded) {
             renderActiveRace();
             renderAllRaces(allRacesContainer, handleRaceClick);
             redrawSelector();

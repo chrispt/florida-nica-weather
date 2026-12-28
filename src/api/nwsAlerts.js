@@ -68,6 +68,11 @@ function readVtec(p) {
     return parsed.every(Boolean) ? parsed.map(([, action, key]) => ({ action, key })) : [];
 }
 
+function isExpiry(p) {
+    const vtec = readVtec(p);
+    return vtec.length > 0 && vtec.every(v => v.action === 'EXP');
+}
+
 /**
  * Leave out entries NWS has clearly replaced, which would otherwise hold their level until
  * their old end time. Anything less than clear is kept: a warning in force must never be lost.
@@ -118,6 +123,8 @@ function transformAlert(feature) {
         expires: end ? new Date(end) : null,
         // False when `expires` above is only the message expiry, so the hazard end is unknown
         endGiven: Boolean(p.ends),
+        // Every VTEC action is EXP: the message announces the end rather than a new period
+        expiring: isExpiry(p),
         senderName: p.senderName
     };
 }
