@@ -91,8 +91,12 @@ export function getAttentionItems(riskData, alertsData, now = new Date(),
         const driver = risk.overrideExpired && named === `NWS ${risk.nwsOverrideEvent}` ? `${named} (expired)` : named;
         const issued = hasLevel ? eventIssued(risk) : { solid: false, lesser: [] };
         const listed = alerts.find(a => !expiredNote(a, now)) || alerts[0];
-        const listedDays = listed ? unforecastDayNames(risk.days, listed.event) : '';
-        const alertDays = risk.nwsOverride ? unforecastDayNames(risk.days, risk.nwsOverrideEvent) : '';
+        let listedDays = listed ? unforecastDayNames(risk.days, listed.event) : '';
+        // An ended alert shows its own end time, so it names only the days it covered
+        if (listedDays && expiredNote(listed, now)) listedDays = alertDayNames(race, [listed]);
+        // Only where the row names the event-level alert: otherwise it names the scored day's
+        const alertDays = risk.nwsOverride && (unscored || onOtherDay)
+            ? unforecastDayNames(risk.days, risk.nwsOverrideEvent) : '';
         items.push({
             race, level,
             // A strike with no scored day sorts as ORANGE without changing the scored level
