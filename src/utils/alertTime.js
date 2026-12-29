@@ -3,7 +3,9 @@
  * surface. No DOM, so it can be checked in Node.
  */
 
-import { EVENT_TIMEZONE, getLocalDateStr, dayDiff, getEventDayWindow } from './dateUtils.js';
+import {
+    EVENT_TIMEZONE, getLocalDateStr, dayDiff, getEventDates, getEventDayLabel, getEventDayWindow
+} from './dateUtils.js';
 import { NWS_ALERT_LEVELS, NICA_ACTIONS } from '../config/constants.js';
 
 const validTime = (d) => d instanceof Date && !Number.isNaN(d.getTime());
@@ -40,6 +42,29 @@ export function alertEndText(alert, now = new Date()) {
     const doubt = endDoubt(alert);
     if (doubt) return doubt;
     return `${alert.expires <= now ? 'expired' : 'until'} ${formatAlertWhen(alert.expires, now)}`;
+}
+
+const fallsIn = (alert, w) => (alert.onset || new Date(0)) <= w.end
+    && (alert.expires || new Date('2099-12-31')) >= w.start;
+
+/** "Sat pre-ride and Sun racing": the event days these alerts fall on. */
+export function alertDayNames(race, alerts) {
+    return getEventDates(race)
+        .filter(date => alerts.some(a => fallsIn(a, getEventDayWindow(race, date))))
+        .map(date => getEventDayLabel(race, date))
+        .join(' and ');
+}
+
+/**
+ * The days to name beside an alert that no forecast day carries: those it is still in force
+ * on, or all of them once it has ended. "" when a forecast day carries it, so forecast-day
+ * wording is unchanged. `days` come from currentRisk.
+ */
+export function unforecastDayNames(days, event) {
+    const carrying = (days || []).filter(d => d.alertEvents?.includes(event));
+    const live = carrying.filter(d => !d.endedAlerts?.includes(event));
+    const named = live.length ? live : carrying;
+    return named.some(d => d.forecastAvailable) ? '' : named.map(d => d.label).join(' and ');
 }
 
 /** The last to end of the level-setting event's alerts, when all of them have ended. */
@@ -80,8 +105,7 @@ export function currentRisk(risk, race, alerts, now = new Date()) {
     const list = alerts || [];
     const days = risk.days?.map(day => {
         const w = getEventDayWindow(race, day.date);
-        const onDay = list.filter(a => (a.onset || new Date(0)) <= w.end
-            && (a.expires || new Date('2099-12-31')) >= w.start);
+        const onDay = list.filter(a => fallsIn(a, w));
         // A name has ended on a day only when every alert with that name that day has
         const endedAlerts = [...new Set(onDay.map(a => a.event))]
             .filter(event => onDay.every(a => a.event !== event || hasAlertEnded(a, now)));

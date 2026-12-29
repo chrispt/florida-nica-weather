@@ -8,7 +8,7 @@
 import { RACES, CONFERENCE_LABELS } from '../config/raceSchedule.js';
 import { getRaceStatus, formatRaceDates } from '../utils/dateUtils.js';
 import { filterAlertsForRaceWindow } from '../api/nwsAlerts.js';
-import { currentRisk } from '../utils/alertTime.js';
+import { currentRisk, alertDayNames, unforecastDayNames } from '../utils/alertTime.js';
 import { describeDayHazard } from '../config/riskAssessment.js';
 import store from '../state/store.js';
 import { levelSwatch, eventIssued, renderIssuedNotes, hazardDay } from './penMarks.js';
@@ -32,7 +32,8 @@ function unknownItem(race, alertsData, strikes, now) {
         dayLabel: '',
         driver: 'Weather not loaded: status unknown',
         issued: { solid: false, lesser: items },
-        alertEvent: unmapped ? `${unmapped.event}${expiredNote(unmapped, now)}` : null
+        alertEvent: unmapped
+            ? `${alertDayNames(race, [unmapped])}, ${unmapped.event}${expiredNote(unmapped, now)}` : null
     };
 }
 
@@ -90,19 +91,28 @@ export function getAttentionItems(riskData, alertsData, now = new Date(),
         const driver = risk.overrideExpired && named === `NWS ${risk.nwsOverrideEvent}` ? `${named} (expired)` : named;
         const issued = hasLevel ? eventIssued(risk) : { solid: false, lesser: [] };
         const listed = alerts.find(a => !expiredNote(a, now)) || alerts[0];
+        let listedDays = listed ? unforecastDayNames(risk.days, listed.event) : '';
+        // An ended alert shows its own end time, so it names only the days it covered
+        if (listedDays && expiredNote(listed, now)) listedDays = alertDayNames(race, [listed]);
+        // Only where the row names the event-level alert: otherwise it names the scored day's
+        const alertDays = risk.nwsOverride && (unscored || onOtherDay)
+            ? unforecastDayNames(risk.days, risk.nwsOverrideEvent) : '';
         items.push({
             race, level,
             // A strike with no scored day sorts as ORANGE without changing the scored level
             rank: Math.max(LEVEL_RANK[level] || 0, strike.length ? LEVEL_RANK.ORANGE : 0),
             // A day label names the day that sets the level, so a row with no level has none
-            dayLabel: LEVEL_RANK[level] && !unscored && !onOtherDay && worstDay && race.dates.start !== race.dates.end ? worstDay.label : '',
+            // An alert on days with no forecast names those days, for one-day events too
+            dayLabel: alertDays
+                || (LEVEL_RANK[level] && !unscored && !onOtherDay && worstDay && race.dates.start !== race.dates.end ? worstDay.label : ''),
             driver,
             // A solid mark hides lesser items, so the strike is listed on an unsolid copy
             issued: strike.length
                 ? { solid: false, lesser: [...issued.lesser.filter(i => !issued.solid || i.day || i.show), ...strike] }
                 : issued,
             levelSolid: issued.solid,
-            alertEvent: listed ? `${listed.event}${expiredNote(listed, now)}` : null,
+            alertEvent: listed
+                ? `${listedDays ? `${listedDays}, ` : ''}${listed.event}${expiredNote(listed, now)}` : null,
             alertsNote,
             ...lightning
         });
