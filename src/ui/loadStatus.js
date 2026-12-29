@@ -7,7 +7,7 @@
 import { getRaceStatus, getForecastOpenDate, getLocalDateStr, getWallDateStr } from '../utils/dateUtils.js';
 import { filterAlertsForRaceWindow } from '../api/nwsAlerts.js';
 import { NWS_ALERT_LEVELS } from '../config/constants.js';
-import { hasAlertEnded, formatAlertWhen } from '../utils/alertTime.js';
+import { hasAlertEnded, formatAlertWhen, alertDayNames } from '../utils/alertTime.js';
 import { issuedItems } from './penMarks.js';
 import { getAllClearState } from '../utils/raceDayLogic.js';
 
@@ -46,13 +46,18 @@ export function unknownStatus(race, alertsData, strikes, now = new Date()) {
     const current = alerts.filter(a => !expiredNote(a, now));
     // Strikes describe right now, so they count only on an event day
     const liveStrike = getRaceStatus(race, now) === 'active' && strikes?.[race.id]?.dangerCount > 0;
-    const items = issuedItems({ alertEvents: current.map(a => a.event), liveStrike });
+    // No day has a forecast here, so every alert names the days it falls on
+    const items = issuedItems({ alertEvents: current.map(a => a.event), liveStrike })
+        .map(i => (i.kind === 'alert'
+            ? { ...i, day: alertDayNames(race, current.filter(a => a.event === i.event)) } : i));
     const ranks = ['YELLOW', 'ORANGE', 'RED'];
     const level = ranks[Math.max(-1, ...items.map(i => ranks.indexOf(i.level)))] || null;
     for (const a of alerts) {
         const note = expiredNote(a, now);
         const mapped = NWS_ALERT_LEVELS[a.event];
-        if (note && mapped) items.push({ kind: 'alert', level: mapped.level, text: `NWS ${a.event}${note}` });
+        if (note && mapped) {
+            items.push({ kind: 'alert', level: mapped.level, text: `NWS ${a.event}${note}`, day: alertDayNames(race, [a]) });
+        }
     }
     const isUnmapped = a => !NWS_ALERT_LEVELS[a.event];
     const unmapped = current.find(isUnmapped) || alerts.find(isUnmapped) || null;
